@@ -1,0 +1,3 @@
+[submodule "lib/objectconverters"]
+	path = lib/objectconverters
+	url = ../../lib/objectconverters

@@ -8,7 +8,8 @@ uses SysUtils,
   System.TypInfo,
   System.Net.HttpClientComponent,
   System.Net.HttpClient,
-  System.Net.URLClient;
+  System.Net.URLClient,
+  uJsonConverter;
 
 const
 
@@ -95,7 +96,7 @@ type
     [WEAK]
     Finterceptor: IHTTPBridgeInterceptor;
     URL: String;
-//    Postfix: String;
+    // Postfix: String;
     procedure D(const mess: String);
   protected
     function IInterface.QueryInterface = QueryInterface;
@@ -284,21 +285,19 @@ begin
       ResultSize := Method.ReturnType.Handle.TypeData.RecSize;
       GetMem(PResult, ResultSize);
       FillChar(PResult^, ResultSize, 0);
-      for Field in Method.ReturnType.GetFields do
-      begin
-        if Field.Name = 'message' then
-          Field.SetValue(PResult, OutputStream.DataString);
-      end;
+
+      TJsonConverter.JsonToRecord(PResult, Method.ReturnType,
+        OutputStream.DataString);
       TValue.Make(PResult, Method.ReturnType.Handle, Result);
     end
     else
       raise Exception.Create('Result type must be record type');
-    // Result := TValue.From<TStringStream>(OutputStream);
 
   finally
     if Assigned(InputStream) then
       FreeAndNil(InputStream);
-    FreeAndNil(HttpClient)
+    FreeAndNil(HttpClient);
+    FreeAndNil(OutputStream);
   end;
 
 end;
