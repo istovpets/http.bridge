@@ -25,7 +25,7 @@ type
     procedure Button1Click(Sender: TObject);
   private
     procedure D(message : String);
-    procedure Test (Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: Single);
+//    procedure Test (Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: Single);
     { Private declarations }
   public
     { Public declarations }
@@ -66,10 +66,10 @@ begin
   Memo1.Lines.Add(message);
 end;
 
-procedure TForm1.Test(Sender: TObject; Button: TMouseButton; Shift: TShiftState;
-  X, Y: Single);
-begin
-  Tag := 1;
-end;
+//procedure TForm1.Test(Sender: TObject; Button: TMouseButton; Shift: TShiftState;
+//  X, Y: Single);
+//begin
+//  Tag := 1;
+//end;
 
 end.

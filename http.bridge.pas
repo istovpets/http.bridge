@@ -8,7 +8,8 @@ uses  SysUtils,
       System.TypInfo,
       System.Net.HttpClientComponent,
       System.Net.HttpClient,
-      http.bridge.attributes;
+      http.bridge.attributes,
+      System.Net.URLClient;
 
 const
 
@@ -70,7 +71,7 @@ type
     [WEAK]
     Finterceptor : IHTTPBridgeInterceptor;
     URL : String;
-    Postfix : String;
+//    Postfix : String;
     PathValues : TStringList;
     procedure D(const mess : String);
   protected
@@ -222,7 +223,7 @@ begin
               InputStream := TStringStream.Create;
               Stream := vl.AsType<TStream>;
               Stream.Position :=0;
-              InputStream.CopyFrom(Stream);
+              InputStream.CopyFrom(Stream, Stream.Size);
             end else
               raise EHTTPBridgeException.Create('Unsupported body type');
           
