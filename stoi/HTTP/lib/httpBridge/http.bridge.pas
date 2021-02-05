@@ -186,7 +186,6 @@ var
   Response: IHTTPResponse;
   PResult: Pointer;
   ResultSize: Int64;
-  Field: TRttiField;
 begin
 
   D('invoke [' + Method.Name + ']');
@@ -280,18 +279,23 @@ begin
       raise EHTTPBridgeException.Create(Response.StatusCode.ToString + ' - ' +
         Response.StatusText);
 
-    if Method.ReturnType.TypeKind = tkRecord then
-    begin
-      ResultSize := Method.ReturnType.Handle.TypeData.RecSize;
-      GetMem(PResult, ResultSize);
-      FillChar(PResult^, ResultSize, 0);
+    if Assigned(Method.ReturnType) then
+      if Method.ReturnType.TypeKind = tkRecord then
+      begin
+        ResultSize := Method.ReturnType.Handle.TypeData.RecSize;
+        GetMem(PResult, ResultSize);
+        try
+          FillChar(PResult^, ResultSize, 0);
 
-      TJsonConverter.JsonToRecord(PResult, Method.ReturnType,
-        OutputStream.DataString);
-      TValue.Make(PResult, Method.ReturnType.Handle, Result);
-    end
-    else
-      raise Exception.Create('Result type must be record type');
+          TJsonConverter.JsonToRecord(PResult, Method.ReturnType,
+            OutputStream.DataString);
+          TValue.MakeWithoutCopy(PResult, Method.ReturnType.Handle, Result);
+        finally
+          FreeMem(PResult, ResultSize);
+        end;
+      end
+      else
+        raise Exception.Create('Result type must be record type');
 
   finally
     if Assigned(InputStream) then
