@@ -16,7 +16,7 @@ type
 
   IHTTP = Interface(IHTTPBridge)
     [GET('/ping')]
-    function ping([BODY] Stream: TStringStream): TOperation;
+    function ping(): TOperation;
     [POST('/sign_in')]
     function sign_in([BODY] Stream: TStringStream): TStringStream;
     [GET('/{api_version}/organization')]
@@ -53,19 +53,13 @@ end;
 procedure TForm1.btn1Click(Sender: TObject);
 var
   http: IHTTP;
-  ss: TStringStream;
   LOperation: TOperation;
 begin
   http := HTTPBridge.Build<IHTTP>.BASEURL('https://kkm.rarus-cloud.ru')
-    .SetInterceptor(self).Get;
+    .SetInterceptor(self).GET;
 
-  ss := TStringStream.Create;
-  try
-    LOperation := http.ping(ss);
-    Memo1.Lines.Add(LOperation.message);
-  finally
-    FreeAndNil(ss);
-  end;
+  LOperation := http.ping();
+  Memo1.Lines.Add(LOperation.message);
 end;
 
 procedure TForm1.Button1Click(Sender: TObject);
@@ -74,11 +68,11 @@ var
   ss, ss1: TStringStream;
 begin
   http := HTTPBridge.Build<IHTTP>.BASEURL('https://kkm.rarus-cloud.ru')
-    .SetInterceptor(self).Get;
+    .SetInterceptor(self).GET;
 
   ss := TStringStream.Create;
   try
-//    ss1 := http.ping(ss);
+    // ss1 := http.ping(ss);
     Memo1.Text := ss1.DataString;
   finally
     FreeAndNil(ss);
