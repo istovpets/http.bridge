@@ -35,16 +35,17 @@ type
     password: string;
   end;
 
-  IHTTP = Interface(IHTTPBridge)
+  IEcrCloud = Interface(IHTTPBridge)
     [Get('ping')]
-    function Ping(): TOperation;
+    function Ping: TOperation;
     [Post('sign_in')]
-    function SignIn([Body] LoignInRequest: TSignInRequest): TSignInResponse;
+    function SignIn([Body] ASignInRequest: TSignInRequest): TSignInResponse;
     [Get('{api_version}/organization')]
-    function GetOrganization([Path('api_version')] ApiVersion: string;
-      [Header('X-ACCESS-TOKEN')] Token: string): TOrganization;
+    function GetOrganization([Path('api_version')] AApiVersion: string;
+      [Header('X-ACCESS-TOKEN')] AToken: string): TOrganization;
   end;
 
+type
   TfrmTestHTTPBridge = class(TForm, IHTTPBridgeInterceptor)
     Memo1: TMemo;
     btnPing: TButton;
@@ -52,6 +53,7 @@ type
     statStatus: TStatusBar;
     lblStatus: TLabel;
     btnGetOrganization: TButton;
+    pnlButtons: TPanel;
     procedure btnPingClick(Sender: TObject);
     procedure btnSignInClick(Sender: TObject);
     procedure btnGetOrganizationClick(Sender: TObject);
@@ -59,6 +61,7 @@ type
     FStartTime: Cardinal;
     FToken: string;
   private
+    function GetApi: IEcrCloud;
     procedure Start;
     procedure Stop;
   private
@@ -89,15 +92,11 @@ end;
 
 procedure TfrmTestHTTPBridge.btnGetOrganizationClick(Sender: TObject);
 var
-  http: IHTTP;
   LOrganization: TOrganization;
 begin
-  http := HTTPBridge.Build<IHTTP>.BASEURL('https://kkm.rarus-cloud.ru')
-    .SetInterceptor(self).GET;
-
   Start;
   try
-    LOrganization := http.GetOrganization('v1', FToken);
+    LOrganization := GetApi.GetOrganization('v1', FToken);
   finally
     Stop;
   end;
@@ -106,15 +105,11 @@ end;
 
 procedure TfrmTestHTTPBridge.btnPingClick(Sender: TObject);
 var
-  http: IHTTP;
   LOperation: TOperation;
 begin
-  http := HTTPBridge.Build<IHTTP>.BASEURL('https://kkm.rarus-cloud.ru')
-    .SetInterceptor(self).GET;
-
   Start;
   try
-    LOperation := http.Ping;
+    LOperation := GetApi.Ping;
   finally
     Stop;
   end;
@@ -123,25 +118,27 @@ end;
 
 procedure TfrmTestHTTPBridge.btnSignInClick(Sender: TObject);
 var
-  http: IHTTP;
   LRequest: TSignInRequest;
   LResponse: TSignInResponse;
 begin
-  http := HTTPBridge.Build<IHTTP>.BASEURL('https://kkm.rarus-cloud.ru')
-    .SetInterceptor(self).GET;
-
   LRequest.login := 'Kriv';
   LRequest.password := '7110eda4d09e062aa5e4a390b0a572ac0d2c0220';
   LRequest.session_id := UnbraceGUID(TGuid.NewGuid.toString.ToLower);;
 
   Start;
   try
-    LResponse := http.SignIn(LRequest);
+    LResponse := GetApi.SignIn(LRequest);
   finally
     Stop;
   end;
   FToken := LResponse.access_token;
   Memo1.Lines.Add(LResponse.access_token);
+end;
+
+function TfrmTestHTTPBridge.GetApi: IEcrCloud;
+begin
+  Result := HTTPBridge.Build<IEcrCloud>.BASEURL('https://kkm.rarus-cloud.ru')
+    .SetInterceptor(self).Get;
 end;
 
 procedure TfrmTestHTTPBridge.DebugLog(message: String);
@@ -157,7 +154,7 @@ end;
 procedure TfrmTestHTTPBridge.Stop;
 begin
   lblStatus.Text := Format('elapsed time: %d ms',
-    [FStartTime - TThread.GetTickCount]);
+    [TThread.GetTickCount - FStartTime]);
 end;
 
 end.
