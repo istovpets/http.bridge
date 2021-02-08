@@ -40,6 +40,7 @@ type
   BODY = class(TCustomAttribute);
   HEADER = class(TValueAttribute);
   POST = class(TValueAttribute);
+  PUT = class(TValueAttribute);
   GET = class(TValueAttribute);
   QUERY = class(TValueAttribute);
   PATH = class(TValueAttribute);
@@ -316,7 +317,9 @@ begin
       if LAttr is GET then
         AHttpMethod := sHTTPMethodGet
       else if LAttr is POST then
-        AHttpMethod := sHTTPMethodPost;
+        AHttpMethod := sHTTPMethodPost
+      else if LAttr is PUT then
+        AHttpMethod := sHTTPMethodPut;
       AHttpPath := AHttpPath + TValueAttribute(LAttr).Value;
     end;
   end;
