@@ -36,13 +36,13 @@ type
   end;
 
   IHTTP = Interface(IHTTPBridge)
-    [GET('/ping')]
+    [Get('ping')]
     function Ping(): TOperation;
-    [POST('/sign_in')]
-    function SignIn([BODY] LoignInRequest: TSignInRequest): TSignInResponse;
-    [GET('/{api_version}/organization')]
-    function GetOrganization([PATH('api_version')] ApiVersion: string;
-      [HEADER('X-ACCESS-TOKEN')] Token: string): TOrganization;
+    [Post('sign_in')]
+    function SignIn([Body] LoignInRequest: TSignInRequest): TSignInResponse;
+    [Get('{api_version}/organization')]
+    function GetOrganization([Path('api_version')] ApiVersion: string;
+      [Header('X-ACCESS-TOKEN')] Token: string): TOrganization;
   end;
 
   TfrmTestHTTPBridge = class(TForm, IHTTPBridgeInterceptor)

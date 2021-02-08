@@ -15,16 +15,7 @@ uses System.SysUtils,
   uJsonConverter;
 
 const
-
   IID_CanBeRemoteInterface = '{AE0ECD25-3E67-4767-9A9B-BB6D9585AA0A}';
-
-const
-  str_HTTP_Proto = 'http';
-  str_HTTPS_Proto = 'https';
-  str_TCP_Proto = 'TCP';
-  sec = 1000;
-  int_DefaultExecuteTimeout = 5 * 60 * sec;
-  int_DefaultConnectTimeout = 10 * sec;
 
 type
 
@@ -37,13 +28,13 @@ type
     property Value: String read FValue;
   end;
 
-  BODY = class(TCustomAttribute);
-  HEADER = class(TValueAttribute);
-  POST = class(TValueAttribute);
-  PUT = class(TValueAttribute);
-  GET = class(TValueAttribute);
-  QUERY = class(TValueAttribute);
-  PATH = class(TValueAttribute);
+  BodyAttribute = class(TCustomAttribute);
+  HeaderAttribute = class(TValueAttribute);
+  PostAttribute = class(TValueAttribute);
+  PutAttribute = class(TValueAttribute);
+  GetAttribute = class(TValueAttribute);
+  QueryAttribute = class(TValueAttribute);
+  PathAttribute = class(TValueAttribute);
 
   IHTTPBridgeInterceptor = interface
     procedure DebugLog(message: String);
@@ -57,7 +48,7 @@ type
   IBuilder<T> = interface
     function BaseURL(const aBaseURL: String): IBuilder<T>;
     function SetInterceptor(Value: IHTTPBridgeInterceptor): IBuilder<T>;
-    function GET: T;
+    function Get: T;
   end;
 
   HTTPBridge = class;
@@ -69,7 +60,7 @@ type
   private
     function BaseURL(const aBaseURL: String): IBuilder<T>;
     function SetInterceptor(Value: IHTTPBridgeInterceptor): IBuilder<T>;
-    function GET: T;
+    function Get: T;
   public
     procedure AfterConstruction; override;
   end;
@@ -107,7 +98,7 @@ type
     function IInterface.QueryInterface = QueryInterface;
     function QueryInterface(const IID: TGUID; out obj): HRESULT; stdcall;
     function InternalQI(const IID: TGUID; out obj): HRESULT; stdcall;
-    procedure Generic(AMethod: TRttiMethod; const AArgs: TArray<TValue>;
+    procedure InvokeMethod(AMethod: TRttiMethod; const AArgs: TArray<TValue>;
       out AResult: TValue);
   protected
     constructor Create(AValue: PTypeInfo);
@@ -132,6 +123,13 @@ type
 
 implementation
 
+function CorrectPath(const APath: string): string;
+begin
+  Result := APath;
+  if (not APath.IsEmpty) and (not APath.StartsWith('/')) then
+    Result := '/' + Result;
+end;
+
 { HTTPBridge }
 
 class function HTTPBridge.InternalBuild<T>(out ABridge: HTTPBridge): T;
@@ -147,7 +145,7 @@ begin
     LIntf.QueryInterface(LResultValue.TypeData.Guid, Result);
   end
   else
-    raise EHTTPBridgeException.CreateFmt('Invalid type for Bridge : %s',
+    raise EHTTPBridgeException.CreateFmt('Invalid type for Bridge: %s',
       [LResultValue.ToString]);
 end;
 
@@ -156,7 +154,7 @@ begin
   Inherited Create;
   FTypeInfo := AValue;
   Pointer(FInterface) := THTTPBridgeVirtualInterface.Create(Self, FTypeInfo);
-  THTTPBridgeVirtualInterface(Pointer(FInterface)).OnInvoke := Generic;
+  THTTPBridgeVirtualInterface(Pointer(FInterface)).OnInvoke := InvokeMethod;
 end;
 
 procedure HTTPBridge.DebugLog(const AMessage: String);
@@ -172,7 +170,7 @@ begin
   inherited;
 end;
 
-procedure HTTPBridge.Generic(AMethod: TRttiMethod; const AArgs: TArray<TValue>;
+procedure HTTPBridge.InvokeMethod(AMethod: TRttiMethod; const AArgs: TArray<TValue>;
   out AResult: TValue);
 var
   LHttpPath, LHttpQuery, LHttpMethod: String;
@@ -193,7 +191,7 @@ begin
     ParseArgsAttrs(AMethod, AArgs, LHttpHeaders, LHttpQuery, LHttpPath,
       LSourceStream);
 
-    LUrl := FUrl + LHttpPath;
+    LUrl := FUrl + CorrectPath(LHttpPath);
     if not LHttpQuery.IsEmpty then
       LUrl := LUrl + '?' + LHttpQuery;
 
@@ -229,7 +227,7 @@ var
   I: Integer;
   LParams: TArray<TRttiParameter>;
   LAttr: TCustomAttribute;
-  LAttrValue: string;
+  LAttrValue, S: string;
   LValue: TValue;
   LStream: TStream;
   LJson: TJSONObject;
@@ -244,25 +242,28 @@ begin
     begin
       LAttrValue := TValueAttribute(LAttr).Value;
 
-      if LAttr is HEADER then
+      if LAttr is HeaderAttribute then
       begin
+        S := AArgs[I + 1].ToString;
+        if S.IsEmpty then
+          raise Exception.CreateFmt('Header "%s" value is empty', [LAttrValue]);
         SetLength(AHeaders, Length(AHeaders) + 1);
         AHeaders[High(AHeaders)].Name := LAttrValue;
-        AHeaders[High(AHeaders)].Value := AArgs[I + 1].ToString;
+        AHeaders[High(AHeaders)].Value := S;
       end
-      else if LAttr is QUERY then
+      else if LAttr is QueryAttribute then
       begin
         if not AHttpQuery.IsEmpty then
           AHttpQuery := AHttpQuery + '&';
         AHttpQuery := AHttpQuery + LAttrValue + '=' + TNetEncoding.Url.Encode
           (AArgs[I + 1].ToString);
       end
-      else if LAttr is PATH then
+      else if LAttr is PathAttribute then
       begin
         AHttpPath := AHttpPath.Replace('{' + LAttrValue + '}',
           AArgs[I + 1].ToString, [rfReplaceAll, rfIgnoreCase]);
       end
-      else if LAttr is BODY then
+      else if LAttr is BodyAttribute then
       begin
         LValue := AArgs[I + 1];
         if LValue.IsType<String> then
@@ -276,13 +277,11 @@ begin
         end
         else if LValue.IsType<TJSONObject> then
         begin
-{$MESSAGE WARN 'TO DO: test!'}
           LJson := LValue.AsType<TJSONObject>;
           ASourceStream := TStringStream.Create(LJson.ToString, TEncoding.UTF8)
         end
         else if LValue.Kind = tkRecord then
         begin
-{$MESSAGE WARN 'TO DO: test!'}
           LJson := TJsonConverter.RecordToJson(LValue);
           try
             ASourceStream := TStringStream.Create(LJson.ToString,
@@ -312,13 +311,13 @@ begin
 
   for LAttr in AMethod.GetAttributes do
   begin
-    if (LAttr is GET) or (LAttr is POST) then
+    if (LAttr is GetAttribute) or (LAttr is PostAttribute) then
     begin
-      if LAttr is GET then
+      if LAttr is GetAttribute then
         AHttpMethod := sHTTPMethodGet
-      else if LAttr is POST then
+      else if LAttr is PostAttribute then
         AHttpMethod := sHTTPMethodPost
-      else if LAttr is PUT then
+      else if LAttr is PutAttribute then
         AHttpMethod := sHTTPMethodPut;
       AHttpPath := AHttpPath + TValueAttribute(LAttr).Value;
     end;
@@ -417,7 +416,7 @@ begin
   Result := Self;
 end;
 
-function TBuilderImplementation<T>.GET: T;
+function TBuilderImplementation<T>.Get: T;
 begin
   Result := FObj;
 end;

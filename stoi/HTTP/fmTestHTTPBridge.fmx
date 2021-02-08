@@ -1,7 +1,7 @@
 object frmTestHTTPBridge: TfrmTestHTTPBridge
   Left = 0
   Top = 0
-  Caption = 'Form1'
+  Caption = 'Test HTTP bridge'
   ClientHeight = 698
   ClientWidth = 416
   Position = ScreenCenter
