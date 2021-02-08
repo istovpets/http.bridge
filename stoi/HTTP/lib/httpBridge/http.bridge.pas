@@ -37,7 +37,7 @@ type
   private
     FName, FValue: String;
   public
-    constructor Create(const aName, aValue: String);
+    constructor Create(const aName, AValue: String);
     property Name: String read FName;
     property Value: String read FValue;
   end;
@@ -68,8 +68,9 @@ type
 
   TBuilderImplementation<T> = class(TInterfacedObject, IBuilder<T>)
   private
-    obj: T;
-    bridge: HTTPBridge;
+    FObj: T;
+    FBridge: HTTPBridge;
+  private
     function BaseURL(const aBaseURL: String): IBuilder<T>;
     function SetInterceptor(Value: IHTTPBridgeInterceptor): IBuilder<T>;
     function GET: T;
@@ -81,7 +82,7 @@ type
   private type
     THTTPBridgeVirtualInterface = class(TVirtualInterface)
     private
-      Fbridge: HTTPBridge;
+      FBridge: HTTPBridge;
     protected
       function _AddRef: Integer; override; stdcall;
       function _Release: Integer; override; stdcall;
@@ -94,34 +95,24 @@ type
     FInterface: IInterface;
     FTypeInfo: PTypeInfo;
     [WEAK]
-    Finterceptor: IHTTPBridgeInterceptor;
+    FInterceptor: IHTTPBridgeInterceptor;
     URL: String;
-    // Postfix: String;
-    procedure D(const mess: String);
+    procedure D(const AMessage: String);
   protected
     function IInterface.QueryInterface = QueryInterface;
     function QueryInterface(const IID: TGUID; out obj): HRESULT; stdcall;
-    procedure Generic(Method: TRttiMethod; const Args: TArray<TValue>;
-      out Result: TValue);
+    procedure Generic(AMethod: TRttiMethod; const AArgs: TArray<TValue>;
+      out AResult: TValue);
     function InternalQI(const IID: TGUID; out obj): HRESULT; stdcall;
-
-    constructor Create(aValue: PTypeInfo);
-    class function InternalBuild<T>(out bridge: HTTPBridge): T;
-
+  protected
+    constructor Create(AValue: PTypeInfo);
+    class function InternalBuild<T>(out ABridge: HTTPBridge): T;
   public
     destructor Destroy; override;
     class function Build<T>: IBuilder<T>;
-    procedure test;
-
-    procedure test1;
-    procedure test2;
-    procedure test3;
-    procedure test_log_attribute(att: TCustomAttribute);
   end;
 
-  EHTTPBridgeException = class(Exception)
-
-  end;
+  EHTTPBridgeException = class(Exception);
 
 implementation
 
@@ -134,34 +125,35 @@ end;
 
 { HTTPBridge }
 
-class function HTTPBridge.InternalBuild<T>(out bridge: HTTPBridge): T;
+class function HTTPBridge.InternalBuild<T>(out ABridge: HTTPBridge): T;
 var
-  Vl, Vl2: TValue;
-  It: IInterface;
+  LResultValue: TValue;
+  LIntf: IInterface;
 begin
-  Vl := TValue.From(Result);
-  if Vl.TypeInfo.Kind = TTypeKind.tkInterface then
+  LResultValue := TValue.From(Result);
+  if LResultValue.TypeInfo.Kind = TTypeKind.tkInterface then
   begin
-    bridge := HTTPBridge.Create(Vl.TypeInfo);
-    It := (bridge) as IInterface;
-    It.QueryInterface(Vl.TypeData.Guid, Result);
+    ABridge := HTTPBridge.Create(LResultValue.TypeInfo);
+    LIntf := (ABridge) as IInterface;
+    LIntf.QueryInterface(LResultValue.TypeData.Guid, Result);
   end
   else
-    raise EHTTPBridgeException.Create('Invalid type for RIO : ' + Vl.ToString);;
+    raise EHTTPBridgeException.Create('Invalid type for Bridge : ' +
+      LResultValue.ToString);
 end;
 
-constructor HTTPBridge.Create(aValue: PTypeInfo);
+constructor HTTPBridge.Create(AValue: PTypeInfo);
 begin
   Inherited Create;
-  FTypeInfo := aValue;
+  FTypeInfo := AValue;
   Pointer(FInterface) := THTTPBridgeVirtualInterface.Create(Self, FTypeInfo);
   THTTPBridgeVirtualInterface(Pointer(FInterface)).OnInvoke := Generic;
 end;
 
-procedure HTTPBridge.D(const mess: String);
+procedure HTTPBridge.D(const AMessage: String);
 begin
-  if Assigned(Finterceptor) then
-    Finterceptor.D(mess);
+  if Assigned(FInterceptor) then
+    FInterceptor.D(AMessage);
 end;
 
 destructor HTTPBridge.Destroy;
@@ -171,137 +163,133 @@ begin
   inherited;
 end;
 
-procedure HTTPBridge.Generic(Method: TRttiMethod; const Args: TArray<TValue>;
-  out Result: TValue);
+procedure HTTPBridge.Generic(AMethod: TRttiMethod; const AArgs: TArray<TValue>;
+  out AResult: TValue);
 var
-  a: TCustomAttribute;
-  Param: TRttiParameter;
-  HTTPPath, HTTPQuery, HTTPMethod: String;
-  HttpClient: TNetHTTPClient;
-  Index: Integer;
-  sName, sValue, sURL: String;
-  Vl: TValue;
-  InputStream, OutputStream: TStringStream;
-  Stream: TStream;
-  Response: IHTTPResponse;
-  PResult: Pointer;
-  ResultSize: Int64;
+  LAttr: TCustomAttribute;
+  LParam: TRttiParameter;
+  LHttpPath, LHttpQuery, LHttpMethod: String;
+  LHttpClient: TNetHTTPClient;
+  LIndex: Integer;
+  LArgName, LArgValue, LUrl: String;
+  LValue: TValue;
+  LInStream, LOutStream: TStringStream;
+  LStream: TStream;
+  LResponse: IHTTPResponse;
+  LPResult: Pointer;
+  LResultSize: Int64;
 begin
+  D('Invoke [' + AMethod.Name + ']');
 
-  D('invoke [' + Method.Name + ']');
-
-  HTTPPath := URL;
-  HTTPQuery := '';
-  HTTPMethod := '';
-  InputStream := nil;
-  HttpClient := TNetHTTPClient.Create(nil);
+  LHttpPath := URL;
+  LHttpQuery := '';
+  LHttpMethod := '';
+  LInStream := nil;
+  LOutStream := nil;
+  LHttpClient := TNetHTTPClient.Create(nil);
   try
-    for a in Method.GetAttributes do
+    for LAttr in AMethod.GetAttributes do
     begin
-      if a is GET then
+      if LAttr is GET then
       begin
-        HTTPMethod := sHTTPMethodGet;
-        HTTPPath := HTTPPath + GET(a).Name;
+        LHttpMethod := sHTTPMethodGet;
+        LHttpPath := LHttpPath + GET(LAttr).Name;
       end;
-      if a is POST then
+      if LAttr is POST then
       begin
-        HTTPMethod := sHTTPMethodPost;
-        HTTPPath := HTTPPath + POST(a).Name;
+        LHttpMethod := sHTTPMethodPost;
+        LHttpPath := LHttpPath + POST(LAttr).Name;
       end;
     end;
 
-    Index := 1;
-    for Param in Method.GetParameters do
+    LIndex := 1;
+    for LParam in AMethod.GetParameters do
     begin
-      for a in Param.GetAttributes do
+      for LAttr in LParam.GetAttributes do
       begin
-
-        if a is HEADER then
+        if LAttr is HEADER then
         begin
-          sName := HEADER(a).FName;
-          sValue := Args[Index].ToString;
-          HttpClient.CustomHeaders[sName] := sValue;
-          D('add header: ' + sName + '=' + sValue);
+          LArgName := HEADER(LAttr).FName;
+          LArgValue := AArgs[LIndex].ToString;
+          LHttpClient.CustomHeaders[LArgName] := LArgValue;
+          D('add header: ' + LArgName + '=' + LArgValue);
         end;
 
-        if a is QUERY then
+        if LAttr is QUERY then
         begin
-          sName := QUERY(a).FName;
-          sValue := Args[Index].ToString;
-          if not HTTPQuery.IsEmpty then
-            HTTPQuery := HTTPQuery + '&';
-          HTTPQuery := HTTPQuery + sName + '=' + sValue;
-          D('add query: ' + sName + '=' + sValue);
+          LArgName := QUERY(LAttr).FName;
+          LArgValue := AArgs[LIndex].ToString;
+          if not LHttpQuery.IsEmpty then
+            LHttpQuery := LHttpQuery + '&';
+          LHttpQuery := LHttpQuery + LArgName + '=' + LArgValue;
+          D('add query: ' + LArgName + '=' + LArgValue);
         end;
 
-        if a is PATH then
+        if LAttr is PATH then
         begin
-          sName := PATH(a).FName;
-          sValue := Args[Index].ToString;
+          LArgName := PATH(LAttr).FName;
+          LArgValue := AArgs[LIndex].ToString;
 
-          HTTPPath := HTTPPath.Replace(sName, sValue,
+          LHttpPath := LHttpPath.Replace(LArgName, LArgValue,
             [rfReplaceAll, rfIgnoreCase]);
-          D('path change: ' + sName + ' to ' + sValue);
+          D('path change: ' + LArgName + ' to ' + LArgValue);
         end;
 
-        if a is BODY then
+        if LAttr is BODY then
         begin
-          Vl := Args[Index];
-          if Vl.IsType<String> then
+          LValue := AArgs[LIndex];
+          if LValue.IsType<String> then
           begin
-            InputStream := TStringStream.Create(Vl.AsString, TEncoding.UTF8);
+            LInStream := TStringStream.Create(LValue.AsString, TEncoding.UTF8);
           end
-          else if Vl.IsType<TStringStream> then
+          else if LValue.IsType<TStringStream> then
           begin
-            InputStream := TStringStream.Create;
-            Stream := Vl.AsType<TStream>;
-            Stream.Position := 0;
-            InputStream.CopyFrom(Stream, Stream.Size);
+            LInStream := TStringStream.Create;
+            LStream := LValue.AsType<TStream>;
+            LStream.Position := 0;
+            LInStream.CopyFrom(LStream, LStream.Size);
           end
           else
             raise EHTTPBridgeException.Create('Unsupported body type');
-
         end;
-
       end;
 
-      Inc(Index);
+      Inc(LIndex);
     end;
 
-    sURL := HTTPPath;
-    if not HTTPQuery.IsEmpty then
-      sURL := sURL + '?' + HTTPQuery;
+    LUrl := LHttpPath;
+    if not LHttpQuery.IsEmpty then
+      LUrl := LUrl + '?' + LHttpQuery;
 
-    OutputStream := TStringStream.Create('', TEncoding.UTF8);
-    Response := HttpClient.Execute(HTTPMethod, sURL, InputStream, OutputStream);
+    LOutStream := TStringStream.Create('', TEncoding.UTF8);
+    LResponse := LHttpClient.Execute(LHttpMethod, LUrl, LInStream, LOutStream);
 
-    if Response.StatusCode <> 200 then
-      raise EHTTPBridgeException.Create(Response.StatusCode.ToString + ' - ' +
-        Response.StatusText);
+    if LResponse.StatusCode <> 200 then
+      raise EHTTPBridgeException.Create(LResponse.StatusCode.ToString + ' - ' +
+        LResponse.StatusText);
 
-    if Assigned(Method.ReturnType) then
-      if Method.ReturnType.TypeKind = tkRecord then
+    if Assigned(AMethod.ReturnType) then
+      if AMethod.ReturnType.TypeKind = tkRecord then
       begin
-        ResultSize := Method.ReturnType.Handle.TypeData.RecSize;
-        GetMem(PResult, ResultSize);
+        LResultSize := AMethod.ReturnType.Handle.TypeData.RecSize;
+        GetMem(LPResult, LResultSize);
         try
-          FillChar(PResult^, ResultSize, 0);
+          FillChar(LPResult^, LResultSize, 0);
 
-          TJsonConverter.JsonToRecord(PResult, Method.ReturnType,
-            OutputStream.DataString);
-          TValue.MakeWithoutCopy(PResult, Method.ReturnType.Handle, Result);
+          TJsonConverter.JsonToRecord(LPResult, AMethod.ReturnType,
+            LOutStream.DataString);
+          TValue.MakeWithoutCopy(LPResult, AMethod.ReturnType.Handle, AResult);
         finally
-          FreeMem(PResult, ResultSize);
+          FreeMem(LPResult, LResultSize);
         end;
       end
       else
         raise Exception.Create('Result type must be record type');
 
   finally
-    if Assigned(InputStream) then
-      FreeAndNil(InputStream);
-    FreeAndNil(HttpClient);
-    FreeAndNil(OutputStream);
+    FreeAndNil(LHttpClient);
+    FreeAndNil(LInStream);
+    FreeAndNil(LOutStream);
   end;
 
 end;
@@ -322,79 +310,13 @@ begin
   Result := InternalQI(IID, obj);
 end;
 
-procedure HTTPBridge.test;
-begin
-  test1;
-end;
-
-procedure HTTPBridge.test1;
-var
-  LContext: TRttiContext;
-  LType: TRttiType;
-  LAttr: TCustomAttribute;
-  lMethod: TRttiMethod;
-  lParam: TRttiParameter;
-begin
-  try
-    LContext := TRttiContext.Create;
-
-    LType := LContext.GetType(FTypeInfo);
-
-    D('interface ' + LType.Name);
-    for LAttr in LType.GetAttributes do
-    begin
-      test_log_attribute(LAttr);
-    end;
-
-    D('');
-
-    for lMethod in LType.GetMethods do
-    begin
-      D('method: ' + lMethod.Name);
-      for LAttr in lMethod.GetAttributes do
-        test_log_attribute(LAttr);
-
-      for lParam in lMethod.GetParameters do
-      begin
-        D('param: ' + lParam.Name);
-        for LAttr in lMethod.GetAttributes do
-          test_log_attribute(LAttr);
-      end;
-
-    end;
-  finally
-    LContext.Free;
-  end;
-end;
-
-procedure HTTPBridge.test2;
-begin
-
-end;
-
-procedure HTTPBridge.test3;
-begin
-
-end;
-
-procedure HTTPBridge.test_log_attribute(att: TCustomAttribute);
-begin
-  if att is TNamedAttribute then
-    D('attr: ' + att.ClassName + ' Value: ' + TNamedAttribute(att).Name)
-  else if att is TNamedValueAttribute then
-    D('attr: ' + att.ClassName + ' Value: ' + TNamedValueAttribute(att).Name +
-      ' = ' + TNamedValueAttribute(att).FValue)
-  else
-    D('attr: ' + att.ClassName);
-end;
-
 { HTTPBridge.THTTPBridgeVirtualInterface }
 
 constructor HTTPBridge.THTTPBridgeVirtualInterface.Create(ABridge: HTTPBridge;
   AInterface: Pointer);
 begin
   inherited Create(AInterface);
-  Fbridge := ABridge;
+  FBridge := ABridge;
 end;
 
 function HTTPBridge.THTTPBridgeVirtualInterface.QueryInterface(const IID: TGUID;
@@ -402,17 +324,17 @@ function HTTPBridge.THTTPBridgeVirtualInterface.QueryInterface(const IID: TGUID;
 begin
   Result := inherited;
   if Result <> 0 then
-    Result := Fbridge.InternalQI(IID, obj);
+    Result := FBridge.InternalQI(IID, obj);
 end;
 
 function HTTPBridge.THTTPBridgeVirtualInterface._AddRef: Integer;
 begin
-  Result := Fbridge._AddRef;
+  Result := FBridge._AddRef;
 end;
 
 function HTTPBridge.THTTPBridgeVirtualInterface._Release: Integer;
 begin
-  Result := Fbridge._Release;
+  Result := FBridge._Release;
 end;
 
 { TBuilderImplementation<T> }
@@ -420,33 +342,33 @@ end;
 procedure TBuilderImplementation<T>.AfterConstruction;
 begin
   inherited;
-  obj := HTTPBridge.InternalBuild<T>(bridge);
+  FObj := HTTPBridge.InternalBuild<T>(FBridge);
 end;
 
 function TBuilderImplementation<T>.BaseURL(const aBaseURL: String): IBuilder<T>;
 begin
-  bridge.URL := aBaseURL;
+  FBridge.URL := aBaseURL;
   Result := Self;
 end;
 
 function TBuilderImplementation<T>.GET: T;
 begin
-  Result := obj;
+  Result := FObj;
 end;
 
 function TBuilderImplementation<T>.SetInterceptor(Value: IHTTPBridgeInterceptor)
   : IBuilder<T>;
 begin
-  bridge.Finterceptor := Value;
+  FBridge.FInterceptor := Value;
   Result := Self;
 end;
 
 { TNamedValueAttribute }
 
-constructor TNamedValueAttribute.Create(const aName, aValue: String);
+constructor TNamedValueAttribute.Create(const aName, AValue: String);
 begin
   FName := aName;
-  FValue := aValue;
+  FValue := AValue;
 end;
 
 end.

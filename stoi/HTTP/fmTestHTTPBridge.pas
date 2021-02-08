@@ -52,7 +52,7 @@ var
   LOperation: TOperation;
 begin
   http := HTTPBridge.Build<IHTTP>.BASEURL('https://kkm.rarus-cloud.ru')
-    .SetInterceptor(self).GET;
+    .SetInterceptor(self).Get;
 
   ss := TStringStream.Create;
   try
@@ -69,7 +69,7 @@ var
   ss, ss1: TStringStream;
 begin
   http := HTTPBridge.Build<IHTTP>.BASEURL('https://kkm.rarus-cloud.ru')
-    .SetInterceptor(self).GET;
+    .SetInterceptor(self).Get;
 
   ss := TStringStream.Create;
   try
