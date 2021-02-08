@@ -99,7 +99,7 @@ type
       out AHttpMethod, AHttpPath: string);
     procedure ParseArgsAttrs(AMethod: TRttiMethod; const AArgs: TArray<TValue>;
       var AHeaders: TNetHeaders; var AHttpQuery, AHttpPath: string;
-      var AInStream: TStringStream);
+      var ASourceStream: TStringStream);
     function ParseResult(AMethod: TRttiMethod;
       AContentStream: TStringStream): TValue;
   protected
@@ -223,7 +223,7 @@ end;
 
 procedure HTTPBridge.ParseArgsAttrs(AMethod: TRttiMethod;
   const AArgs: TArray<TValue>; var AHeaders: TNetHeaders;
-  var AHttpQuery, AHttpPath: string; var AInStream: TStringStream);
+  var AHttpQuery, AHttpPath: string; var ASourceStream: TStringStream);
 var
   I: Integer;
   LParams: TArray<TRttiParameter>;
@@ -231,6 +231,7 @@ var
   LAttrValue: string;
   LValue: TValue;
   LStream: TStream;
+  LJson: TJSONObject;
 begin
   SetLength(AHeaders, 0);
   AHttpQuery := '';
@@ -264,21 +265,34 @@ begin
       begin
         LValue := AArgs[I + 1];
         if LValue.IsType<String> then
-          AInStream := TStringStream.Create(LValue.AsString, TEncoding.UTF8)
+          ASourceStream := TStringStream.Create(LValue.AsString, TEncoding.UTF8)
         else if LValue.IsType<TStringStream> then
         begin
-          AInStream := TStringStream.Create;
+          ASourceStream := TStringStream.Create;
           LStream := LValue.AsType<TStream>;
           LStream.Position := 0;
-          AInStream.CopyFrom(LStream, LStream.Size);
+          ASourceStream.CopyFrom(LStream, LStream.Size);
         end
         else if LValue.IsType<TJSONObject> then
         begin
-{$MESSAGE WARN 'TO DO: HTTPBridge.ParseArgsAttrs'}
+{$MESSAGE WARN 'TO DO: test!'}
+          LJson := LValue.AsType<TJSONObject>;
+          ASourceStream := TStringStream.Create(LJson.ToString, TEncoding.UTF8)
         end
         else if LValue.Kind = tkRecord then
         begin
-{$MESSAGE WARN 'TO DO: HTTPBridge.ParseArgsAttrs'}
+{$MESSAGE WARN 'TO DO: test!'}
+          LJson := TJsonConverter.RecordToJson(LValue);
+          try
+            ASourceStream := TStringStream.Create(LJson.ToString,
+              TEncoding.UTF8)
+          finally
+            LJson.Free;
+          end;
+        end
+        else if LValue.Kind = tkClass then
+        begin
+{$MESSAGE WARN 'TO DO: tkClass'}
         end
         else
           raise EHTTPBridgeException.Create('Unsupported body parameter type');
@@ -333,7 +347,7 @@ begin
     end
     else if AMethod.ReturnType.TypeKind = tkClass then
     begin
-{$MESSAGE WARN 'TO DO: HTTPBridge.Generic'}
+{$MESSAGE WARN 'TO DO: tkClass'}
     end
     else if AMethod.ReturnType.TypeKind = tkString then
     begin
