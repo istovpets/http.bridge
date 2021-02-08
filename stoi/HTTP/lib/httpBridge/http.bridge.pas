@@ -2,13 +2,15 @@ unit http.bridge;
 
 interface
 
-uses SysUtils,
-  Classes,
+uses System.SysUtils,
+  System.Classes,
   System.Rtti,
   System.TypInfo,
   System.Net.HttpClientComponent,
   System.Net.HttpClient,
   System.Net.URLClient,
+  System.NetEncoding,
+  //
   uJsonConverter;
 
 const
@@ -221,7 +223,8 @@ begin
           LArgValue := AArgs[LIndex].ToString;
           if not LHttpQuery.IsEmpty then
             LHttpQuery := LHttpQuery + '&';
-          LHttpQuery := LHttpQuery + LArgName + '=' + LArgValue;
+          LHttpQuery := LHttpQuery + LArgName + '=' + TNetEncoding.URL.Encode
+            (LArgValue);
           D('add query: ' + LArgName + '=' + LArgValue);
         end;
 
@@ -232,7 +235,7 @@ begin
 
           LHttpPath := LHttpPath.Replace(LArgName, LArgValue,
             [rfReplaceAll, rfIgnoreCase]);
-          D('path change: ' + LArgName + ' to ' + LArgValue);
+          D('Path changed: ' + LArgName + ' to ' + LArgValue);
         end;
 
         if LAttr is BODY then
