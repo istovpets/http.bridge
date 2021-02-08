@@ -10,6 +10,7 @@ uses System.SysUtils,
   System.Net.HttpClient,
   System.Net.URLClient,
   System.NetEncoding,
+  System.JSON,
   //
   uJsonConverter;
 
@@ -99,13 +100,21 @@ type
     [WEAK]
     FInterceptor: IHTTPBridgeInterceptor;
     URL: String;
+  private
     procedure D(const AMessage: String);
+    procedure ParseMethodAttrs(AMethod: TRttiMethod;
+      out AHttpMethod, AHttpPath: string);
+    procedure ParseArgsAttrs(AMethod: TRttiMethod; const AArgs: TArray<TValue>;
+      var AHeaders: TNetHeaders; var AHttpQuery, AHttpPath: string;
+      var AInStream: TStringStream);
+    function ParseResult(AMethod: TRttiMethod;
+      AContentStream: TStringStream): TValue;
   protected
     function IInterface.QueryInterface = QueryInterface;
     function QueryInterface(const IID: TGUID; out obj): HRESULT; stdcall;
+    function InternalQI(const IID: TGUID; out obj): HRESULT; stdcall;
     procedure Generic(AMethod: TRttiMethod; const AArgs: TArray<TValue>;
       out AResult: TValue);
-    function InternalQI(const IID: TGUID; out obj): HRESULT; stdcall;
   protected
     constructor Create(AValue: PTypeInfo);
     class function InternalBuild<T>(out ABridge: HTTPBridge): T;
@@ -115,6 +124,13 @@ type
   end;
 
   EHTTPBridgeException = class(Exception);
+
+  EHTTPStatusException = class(EHTTPStatusException)
+  public
+{$MESSAGE WARN 'TO DO: HTTPException'}
+    HttpStatusCode: Integer;
+    HttpStatusText: string;
+  end;
 
 implementation
 
@@ -168,131 +184,41 @@ end;
 procedure HTTPBridge.Generic(AMethod: TRttiMethod; const AArgs: TArray<TValue>;
   out AResult: TValue);
 var
-  LAttr: TCustomAttribute;
-  LParam: TRttiParameter;
   LHttpPath, LHttpQuery, LHttpMethod: String;
   LHttpClient: TNetHTTPClient;
-  LIndex: Integer;
-  LArgName, LArgValue, LUrl: String;
-  LValue: TValue;
-  LInStream, LOutStream: TStringStream;
-  LStream: TStream;
+  LUrl: String;
+  LSourceStream, LContentStream: TStringStream;
   LResponse: IHTTPResponse;
-  LPResult: Pointer;
-  LResultSize: Int64;
+  LHttpHeaders: TArray<TNetHeader>;
 begin
   D('Invoke [' + AMethod.Name + ']');
 
-  LHttpPath := URL;
-  LHttpQuery := '';
-  LHttpMethod := '';
-  LInStream := nil;
-  LOutStream := nil;
+  LSourceStream := nil;
+  LContentStream := nil;
+
   LHttpClient := TNetHTTPClient.Create(nil);
   try
-    for LAttr in AMethod.GetAttributes do
-    begin
-      if LAttr is GET then
-      begin
-        LHttpMethod := sHTTPMethodGet;
-        LHttpPath := LHttpPath + GET(LAttr).Name;
-      end;
-      if LAttr is POST then
-      begin
-        LHttpMethod := sHTTPMethodPost;
-        LHttpPath := LHttpPath + POST(LAttr).Name;
-      end;
-    end;
+    ParseMethodAttrs(AMethod, LHttpMethod, LHttpPath);
+    ParseArgsAttrs(AMethod, AArgs, LHttpHeaders, LHttpQuery, LHttpPath,
+      LSourceStream);
 
-    LIndex := 1;
-    for LParam in AMethod.GetParameters do
-    begin
-      for LAttr in LParam.GetAttributes do
-      begin
-        if LAttr is HEADER then
-        begin
-          LArgName := HEADER(LAttr).FName;
-          LArgValue := AArgs[LIndex].ToString;
-          LHttpClient.CustomHeaders[LArgName] := LArgValue;
-          D('add header: ' + LArgName + '=' + LArgValue);
-        end;
-
-        if LAttr is QUERY then
-        begin
-          LArgName := QUERY(LAttr).FName;
-          LArgValue := AArgs[LIndex].ToString;
-          if not LHttpQuery.IsEmpty then
-            LHttpQuery := LHttpQuery + '&';
-          LHttpQuery := LHttpQuery + LArgName + '=' + TNetEncoding.URL.Encode
-            (LArgValue);
-          D('add query: ' + LArgName + '=' + LArgValue);
-        end;
-
-        if LAttr is PATH then
-        begin
-          LArgName := PATH(LAttr).FName;
-          LArgValue := AArgs[LIndex].ToString;
-
-          LHttpPath := LHttpPath.Replace(LArgName, LArgValue,
-            [rfReplaceAll, rfIgnoreCase]);
-          D('Path changed: ' + LArgName + ' to ' + LArgValue);
-        end;
-
-        if LAttr is BODY then
-        begin
-          LValue := AArgs[LIndex];
-          if LValue.IsType<String> then
-          begin
-            LInStream := TStringStream.Create(LValue.AsString, TEncoding.UTF8);
-          end
-          else if LValue.IsType<TStringStream> then
-          begin
-            LInStream := TStringStream.Create;
-            LStream := LValue.AsType<TStream>;
-            LStream.Position := 0;
-            LInStream.CopyFrom(LStream, LStream.Size);
-          end
-          else
-            raise EHTTPBridgeException.Create('Unsupported body type');
-        end;
-      end;
-
-      Inc(LIndex);
-    end;
-
-    LUrl := LHttpPath;
+    LUrl := URL + LHttpPath;
     if not LHttpQuery.IsEmpty then
       LUrl := LUrl + '?' + LHttpQuery;
 
-    LOutStream := TStringStream.Create('', TEncoding.UTF8);
-    LResponse := LHttpClient.Execute(LHttpMethod, LUrl, LInStream, LOutStream);
+    LContentStream := TStringStream.Create('', TEncoding.UTF8);
+    LResponse := LHttpClient.Execute(LHttpMethod, LUrl, LSourceStream,
+      LContentStream, LHttpHeaders);
+
+    AResult := ParseResult(AMethod, LContentStream);
 
     if LResponse.StatusCode <> 200 then
       raise EHTTPBridgeException.Create(LResponse.StatusCode.ToString + ' - ' +
         LResponse.StatusText);
-
-    if Assigned(AMethod.ReturnType) then
-      if AMethod.ReturnType.TypeKind = tkRecord then
-      begin
-        LResultSize := AMethod.ReturnType.Handle.TypeData.RecSize;
-        GetMem(LPResult, LResultSize);
-        try
-          FillChar(LPResult^, LResultSize, 0);
-
-          TJsonConverter.JsonToRecord(LPResult, AMethod.ReturnType,
-            LOutStream.DataString);
-          TValue.MakeWithoutCopy(LPResult, AMethod.ReturnType.Handle, AResult);
-        finally
-          FreeMem(LPResult, LResultSize);
-        end;
-      end
-      else
-        raise Exception.Create('Result type must be record type');
-
   finally
+    FreeAndNil(LSourceStream);
+    FreeAndNil(LContentStream);
     FreeAndNil(LHttpClient);
-    FreeAndNil(LInStream);
-    FreeAndNil(LOutStream);
   end;
 
 end;
@@ -301,6 +227,128 @@ function HTTPBridge.InternalQI(const IID: TGUID; out obj): HRESULT;
 begin
   Result := THTTPBridgeVirtualInterface(Pointer(FInterface))
     .QueryInterface(IID, obj);
+end;
+
+procedure HTTPBridge.ParseArgsAttrs(AMethod: TRttiMethod;
+  const AArgs: TArray<TValue>; var AHeaders: TNetHeaders;
+  var AHttpQuery, AHttpPath: string; var AInStream: TStringStream);
+var
+  I: Integer;
+  LParams: TArray<TRttiParameter>;
+  LAttr: TCustomAttribute;
+  LAttrValue: string;
+  LValue: TValue;
+  LStream: TStream;
+begin
+  SetLength(AHeaders, 0);
+  AHttpQuery := '';
+  LParams := AMethod.GetParameters;
+
+  for I := 0 to Length(LParams) - 1 do
+  begin
+    for LAttr in LParams[I].GetAttributes do
+    begin
+      LAttrValue := TNamedAttribute(LAttr).FName;
+
+      if LAttr is HEADER then
+      begin
+        SetLength(AHeaders, Length(AHeaders) + 1);
+        AHeaders[High(AHeaders)].Name := LAttrValue;
+        AHeaders[High(AHeaders)].Value := AArgs[I + 1].ToString;
+      end
+      else if LAttr is QUERY then
+      begin
+        if not AHttpQuery.IsEmpty then
+          AHttpQuery := AHttpQuery + '&';
+        AHttpQuery := AHttpQuery + LAttrValue + '=' + TNetEncoding.URL.Encode
+          (AArgs[I + 1].ToString);
+      end
+      else if LAttr is PATH then
+      begin
+        AHttpPath := LAttrValue.Replace('{' + LParams[I].Name + '}',
+          AArgs[I + 1].ToString, [rfReplaceAll, rfIgnoreCase]);
+      end
+      else if LAttr is BODY then
+      begin
+        LValue := AArgs[I + 1];
+        if LValue.IsType<String> then
+          AInStream := TStringStream.Create(LValue.AsString, TEncoding.UTF8)
+        else if LValue.IsType<TStringStream> then
+        begin
+          AInStream := TStringStream.Create;
+          LStream := LValue.AsType<TStream>;
+          LStream.Position := 0;
+          AInStream.CopyFrom(LStream, LStream.Size);
+        end
+        else if LValue.IsType<TJSONObject> then
+        begin
+{$MESSAGE WARN 'TO DO: HTTPBridge.ParseArgsAttrs'}
+        end
+        else if LValue.Kind = tkRecord then
+        begin
+{$MESSAGE WARN 'TO DO: HTTPBridge.ParseArgsAttrs'}
+        end
+        else
+          raise EHTTPBridgeException.Create('Unsupported body parameter type');
+      end;
+    end;
+  end;
+end;
+
+procedure HTTPBridge.ParseMethodAttrs(AMethod: TRttiMethod;
+  out AHttpMethod, AHttpPath: string);
+var
+  LAttr: TCustomAttribute;
+begin
+  AHttpMethod := '';
+  AHttpPath := '';
+
+  for LAttr in AMethod.GetAttributes do
+  begin
+    if (LAttr is GET) or (LAttr is POST) then
+    begin
+      if LAttr is GET then
+        AHttpMethod := sHTTPMethodGet
+      else if LAttr is POST then
+        AHttpMethod := sHTTPMethodPost;
+      AHttpPath := AHttpPath + TNamedAttribute(LAttr).Name;
+    end;
+  end;
+  if AHttpMethod.IsEmpty then
+    raise Exception.Create('HTTP metod not set');
+end;
+
+function HTTPBridge.ParseResult(AMethod: TRttiMethod;
+  AContentStream: TStringStream): TValue;
+var
+  LPResult: Pointer;
+  LResultSize: Int64;
+begin
+  if Assigned(AMethod.ReturnType) then
+    if AMethod.ReturnType.TypeKind = tkRecord then
+    begin
+      LResultSize := AMethod.ReturnType.Handle.TypeData.RecSize;
+      GetMem(LPResult, LResultSize);
+      try
+        FillChar(LPResult^, LResultSize, 0);
+
+        TJsonConverter.JsonToRecord(LPResult, AMethod.ReturnType,
+          AContentStream.DataString);
+        TValue.MakeWithoutCopy(LPResult, AMethod.ReturnType.Handle, Result);
+      finally
+        FreeMem(LPResult, LResultSize);
+      end;
+    end
+    else if AMethod.ReturnType.TypeKind = tkClass then
+    begin
+{$MESSAGE WARN 'TO DO: HTTPBridge.Generic'}
+    end
+    else if AMethod.ReturnType.TypeKind = tkString then
+    begin
+      Result := TValue.From(AContentStream.DataString);
+    end
+    else
+      raise Exception.Create('Result type must be record type');
 end;
 
 class function HTTPBridge.Build<T>: IBuilder<T>;
