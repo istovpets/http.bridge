@@ -28,33 +28,25 @@ const
 
 type
 
-  TNamedAttribute = class(TCustomAttribute)
+  TValueAttribute = class(TCustomAttribute)
   private
-    FName: String;
+    FValue: String;
   public
-    constructor Create(const aName: String);
-    property Name: String read FName;
-  end;
-
-  TNamedValueAttribute = class(TCustomAttribute)
-  private
-    FName, FValue: String;
+    constructor Create(const AValue: String);
   public
-    constructor Create(const aName, AValue: String);
-    property Name: String read FName;
     property Value: String read FValue;
   end;
 
-  HEADER = class(TNamedAttribute);
   BODY = class(TCustomAttribute);
-  POST = class(TNamedAttribute);
-  GET = class(TNamedAttribute);
-  QUERY = class(TNamedAttribute);
-  PATH = class(TNamedAttribute);
-  PATHVALUE = class(TNamedValueAttribute);
+  HEADER = class(TValueAttribute);
+  POST = class(TValueAttribute);
+  GET = class(TValueAttribute);
+  QUERY = class(TValueAttribute);
+  PATH = class(TValueAttribute);
 
   IHTTPBridgeInterceptor = interface
-    procedure D(message: String);
+    procedure DebugLog(message: String);
+    procedure BeforeParseContent(AContent: TStringStream);
   end;
 
   IHTTPBridge = Interface(IInvokable)
@@ -99,9 +91,10 @@ type
     FTypeInfo: PTypeInfo;
     [WEAK]
     FInterceptor: IHTTPBridgeInterceptor;
-    URL: String;
+    FUrl: String;
   private
-    procedure D(const AMessage: String);
+    procedure DebugLog(const AMessage: String);
+    procedure BeforeParseContent(AContent: TStringStream);
     procedure ParseMethodAttrs(AMethod: TRttiMethod;
       out AHttpMethod, AHttpPath: string);
     procedure ParseArgsAttrs(AMethod: TRttiMethod; const AArgs: TArray<TValue>;
@@ -121,25 +114,22 @@ type
   public
     destructor Destroy; override;
     class function Build<T>: IBuilder<T>;
+  public
+    property Url: string read FUrl write FUrl;
   end;
 
   EHTTPBridgeException = class(Exception);
 
-  EHTTPStatusException = class(EHTTPStatusException)
+  EHTTPStatusException = class(EHTTPBridgeException)
   public
-{$MESSAGE WARN 'TO DO: HTTPException'}
     HttpStatusCode: Integer;
     HttpStatusText: string;
+    HttpContent: string;
+  public
+    constructor Create(ACode: Integer; const AText, AContent: string);
   end;
 
 implementation
-
-{ TNamedAttribute }
-
-constructor TNamedAttribute.Create(const aName: String);
-begin
-  FName := aName;
-end;
 
 { HTTPBridge }
 
@@ -156,8 +146,8 @@ begin
     LIntf.QueryInterface(LResultValue.TypeData.Guid, Result);
   end
   else
-    raise EHTTPBridgeException.Create('Invalid type for Bridge : ' +
-      LResultValue.ToString);
+    raise EHTTPBridgeException.CreateFmt('Invalid type for Bridge : %s',
+      [LResultValue.ToString]);
 end;
 
 constructor HTTPBridge.Create(AValue: PTypeInfo);
@@ -168,10 +158,10 @@ begin
   THTTPBridgeVirtualInterface(Pointer(FInterface)).OnInvoke := Generic;
 end;
 
-procedure HTTPBridge.D(const AMessage: String);
+procedure HTTPBridge.DebugLog(const AMessage: String);
 begin
   if Assigned(FInterceptor) then
-    FInterceptor.D(AMessage);
+    FInterceptor.DebugLog(AMessage);
 end;
 
 destructor HTTPBridge.Destroy;
@@ -191,7 +181,7 @@ var
   LResponse: IHTTPResponse;
   LHttpHeaders: TArray<TNetHeader>;
 begin
-  D('Invoke [' + AMethod.Name + ']');
+  DebugLog('Invoke [' + AMethod.Name + ']');
 
   LSourceStream := nil;
   LContentStream := nil;
@@ -202,7 +192,7 @@ begin
     ParseArgsAttrs(AMethod, AArgs, LHttpHeaders, LHttpQuery, LHttpPath,
       LSourceStream);
 
-    LUrl := URL + LHttpPath;
+    LUrl := FUrl + LHttpPath;
     if not LHttpQuery.IsEmpty then
       LUrl := LUrl + '?' + LHttpQuery;
 
@@ -210,11 +200,13 @@ begin
     LResponse := LHttpClient.Execute(LHttpMethod, LUrl, LSourceStream,
       LContentStream, LHttpHeaders);
 
+    BeforeParseContent(LContentStream);
+    if LResponse.StatusCode <> 200 then
+      raise EHTTPStatusException.Create(LResponse.StatusCode,
+        LResponse.StatusText, LContentStream.DataString);
+
     AResult := ParseResult(AMethod, LContentStream);
 
-    if LResponse.StatusCode <> 200 then
-      raise EHTTPBridgeException.Create(LResponse.StatusCode.ToString + ' - ' +
-        LResponse.StatusText);
   finally
     FreeAndNil(LSourceStream);
     FreeAndNil(LContentStream);
@@ -248,7 +240,7 @@ begin
   begin
     for LAttr in LParams[I].GetAttributes do
     begin
-      LAttrValue := TNamedAttribute(LAttr).FName;
+      LAttrValue := TValueAttribute(LAttr).Value;
 
       if LAttr is HEADER then
       begin
@@ -260,12 +252,12 @@ begin
       begin
         if not AHttpQuery.IsEmpty then
           AHttpQuery := AHttpQuery + '&';
-        AHttpQuery := AHttpQuery + LAttrValue + '=' + TNetEncoding.URL.Encode
+        AHttpQuery := AHttpQuery + LAttrValue + '=' + TNetEncoding.Url.Encode
           (AArgs[I + 1].ToString);
       end
       else if LAttr is PATH then
       begin
-        AHttpPath := LAttrValue.Replace('{' + LParams[I].Name + '}',
+        AHttpPath := AHttpPath.Replace('{' + LAttrValue + '}',
           AArgs[I + 1].ToString, [rfReplaceAll, rfIgnoreCase]);
       end
       else if LAttr is BODY then
@@ -311,7 +303,7 @@ begin
         AHttpMethod := sHTTPMethodGet
       else if LAttr is POST then
         AHttpMethod := sHTTPMethodPost;
-      AHttpPath := AHttpPath + TNamedAttribute(LAttr).Name;
+      AHttpPath := AHttpPath + TValueAttribute(LAttr).Value;
     end;
   end;
   if AHttpMethod.IsEmpty then
@@ -349,6 +341,12 @@ begin
     end
     else
       raise Exception.Create('Result type must be record type');
+end;
+
+procedure HTTPBridge.BeforeParseContent(AContent: TStringStream);
+begin
+  if Assigned(FInterceptor) then
+    FInterceptor.BeforeParseContent(AContent);
 end;
 
 class function HTTPBridge.Build<T>: IBuilder<T>;
@@ -398,7 +396,7 @@ end;
 
 function TBuilderImplementation<T>.BaseURL(const aBaseURL: String): IBuilder<T>;
 begin
-  FBridge.URL := aBaseURL;
+  FBridge.FUrl := aBaseURL;
   Result := Self;
 end;
 
@@ -414,12 +412,24 @@ begin
   Result := Self;
 end;
 
-{ TNamedValueAttribute }
+{ TValueAttribute }
 
-constructor TNamedValueAttribute.Create(const aName, AValue: String);
+constructor TValueAttribute.Create(const AValue: String);
 begin
-  FName := aName;
+  inherited Create;
   FValue := AValue;
+end;
+
+{ EHTTPStatusException }
+
+constructor EHTTPStatusException.Create(ACode: Integer;
+  const AText, AContent: string);
+begin
+  inherited CreateFmt('HTTP error. Status code: %d, Status text: %s',
+    [ACode, AText]);
+  HttpStatusCode := ACode;
+  HttpStatusText := AText;
+  HttpContent := AContent;
 end;
 
 end.

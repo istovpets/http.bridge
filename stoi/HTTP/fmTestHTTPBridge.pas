@@ -14,7 +14,6 @@ type
     message: string;
   end;
 
-  [PATHVALUE('api_version', 'v1')]
   IHTTP = Interface(IHTTPBridge)
     [GET('/ping')]
     function ping([BODY] Stream: TStringStream): TOperation;
@@ -32,7 +31,8 @@ type
     procedure Button1Click(Sender: TObject);
     procedure btn1Click(Sender: TObject);
   private
-    procedure D(message: String);
+    procedure DebugLog(message: String);
+    procedure BeforeParseContent(AContent: TStringStream);
     { Private declarations }
   public
     { Public declarations }
@@ -44,6 +44,11 @@ var
 implementation
 
 {$R *.fmx}
+
+procedure TForm1.BeforeParseContent(AContent: TStringStream);
+begin
+  Memo1.Lines.Add(AContent.DataString);
+end;
 
 procedure TForm1.btn1Click(Sender: TObject);
 var
@@ -57,7 +62,7 @@ begin
   ss := TStringStream.Create;
   try
     LOperation := http.ping(ss);
-    Memo1.Text := LOperation.message;
+    Memo1.Lines.Add(LOperation.message);
   finally
     FreeAndNil(ss);
   end;
@@ -82,7 +87,7 @@ begin
 
 end;
 
-procedure TForm1.D(message: String);
+procedure TForm1.DebugLog(message: String);
 begin
   Memo1.Lines.Add(message);
 end;
