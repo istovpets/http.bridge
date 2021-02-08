@@ -26,40 +26,50 @@ type
     refresh_token: string;
   end;
 
+  TOrganization = record
+    id: string;
+    name: string;
+    email: string;
+    phone: Int64;
+    login: string;
+    password: string;
+  end;
+
   IHTTP = Interface(IHTTPBridge)
     [GET('/ping')]
     function Ping(): TOperation;
     [POST('/sign_in')]
     function SignIn([BODY] LoignInRequest: TSignInRequest): TSignInResponse;
     [GET('/{api_version}/organization')]
-    function organization([HEADER('X-ACCESS-TOKEN')] Token: String;
-      [BODY] Strean: TStringStream): TStringStream;
+    function GetOrganization([PATH('api_version')] ApiVersion: string;
+      [HEADER('X-ACCESS-TOKEN')] Token: string): TOrganization;
   end;
 
-  TForm1 = class(TForm, IHTTPBridgeInterceptor)
-    Button1: TButton;
+  TfrmTestHTTPBridge = class(TForm, IHTTPBridgeInterceptor)
     Memo1: TMemo;
     btnPing: TButton;
     btnSignIn: TButton;
     statStatus: TStatusBar;
     lblStatus: TLabel;
-    procedure Button1Click(Sender: TObject);
+    btnGetOrganization: TButton;
     procedure btnPingClick(Sender: TObject);
     procedure btnSignInClick(Sender: TObject);
+    procedure btnGetOrganizationClick(Sender: TObject);
   private
     FStartTime: Cardinal;
+    FToken: string;
   private
     procedure Start;
     procedure Stop;
+  private
     procedure DebugLog(message: String);
     procedure BeforeParseContent(AContent: TStringStream);
-    { Private declarations }
   public
     { Public declarations }
   end;
 
 var
-  Form1: TForm1;
+  frmTestHTTPBridge: TfrmTestHTTPBridge;
 
 implementation
 
@@ -72,12 +82,29 @@ end;
 
 {$R *.fmx}
 
-procedure TForm1.BeforeParseContent(AContent: TStringStream);
+procedure TfrmTestHTTPBridge.BeforeParseContent(AContent: TStringStream);
 begin
   Memo1.Lines.Add(AContent.DataString);
 end;
 
-procedure TForm1.btnPingClick(Sender: TObject);
+procedure TfrmTestHTTPBridge.btnGetOrganizationClick(Sender: TObject);
+var
+  http: IHTTP;
+  LOrganization: TOrganization;
+begin
+  http := HTTPBridge.Build<IHTTP>.BASEURL('https://kkm.rarus-cloud.ru')
+    .SetInterceptor(self).GET;
+
+  Start;
+  try
+    LOrganization := http.GetOrganization('v1', FToken);
+  finally
+    Stop;
+  end;
+  Memo1.Lines.Add(LOrganization.name);
+end;
+
+procedure TfrmTestHTTPBridge.btnPingClick(Sender: TObject);
 var
   http: IHTTP;
   LOperation: TOperation;
@@ -94,7 +121,7 @@ begin
   Memo1.Lines.Add(LOperation.message);
 end;
 
-procedure TForm1.btnSignInClick(Sender: TObject);
+procedure TfrmTestHTTPBridge.btnSignInClick(Sender: TObject);
 var
   http: IHTTP;
   LRequest: TSignInRequest;
@@ -113,39 +140,21 @@ begin
   finally
     Stop;
   end;
+  FToken := LResponse.access_token;
   Memo1.Lines.Add(LResponse.access_token);
 end;
 
-procedure TForm1.Button1Click(Sender: TObject);
-var
-  http: IHTTP;
-  ss, ss1: TStringStream;
-begin
-  http := HTTPBridge.Build<IHTTP>.BASEURL('https://kkm.rarus-cloud.ru')
-    .SetInterceptor(self).GET;
-
-  ss := TStringStream.Create;
-  try
-    // ss1 := http.ping(ss);
-    Memo1.Text := ss1.DataString;
-  finally
-    FreeAndNil(ss);
-    FreeAndNil(ss1);
-  end;
-
-end;
-
-procedure TForm1.DebugLog(message: String);
+procedure TfrmTestHTTPBridge.DebugLog(message: String);
 begin
   Memo1.Lines.Add(message);
 end;
 
-procedure TForm1.Start;
+procedure TfrmTestHTTPBridge.Start;
 begin
   FStartTime := TThread.GetTickCount;
 end;
 
-procedure TForm1.Stop;
+procedure TfrmTestHTTPBridge.Stop;
 begin
   lblStatus.Text := Format('elapsed time: %d ms',
     [FStartTime - TThread.GetTickCount]);

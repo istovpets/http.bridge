@@ -128,7 +128,7 @@
             <MainSource>MainSource</MainSource>
         </DelphiCompile>
         <DCCReference Include="fmTestHTTPBridge.pas">
-            <Form>Form1</Form>
+            <Form>frmTestHTTPBridge</Form>
             <FormType>fmx</FormType>
         </DCCReference>
         <DCCReference Include="lib\httpBridge\http.bridge.pas"/>

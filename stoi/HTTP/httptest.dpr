@@ -3,7 +3,7 @@ program httptest;
 uses
   System.StartUpCopy,
   FMX.Forms,
-  fmTestHTTPBridge in 'fmTestHTTPBridge.pas' {Form1},
+  fmTestHTTPBridge in 'fmTestHTTPBridge.pas' {frmTestHTTPBridge},
   http.bridge in 'lib\httpBridge\http.bridge.pas',
   uJsonConverter in '..\..\lib\objectconverters\uJsonConverter.pas',
   uObjectConvertersCommon in '..\..\lib\objectconverters\uObjectConvertersCommon.pas';
@@ -13,6 +13,6 @@ uses
 begin
   ReportMemoryLeaksOnShutdown := True;
   Application.Initialize;
-  Application.CreateForm(TForm1, Form1);
+  Application.CreateForm(TfrmTestHTTPBridge, frmTestHTTPBridge);
   Application.Run;
 end.
