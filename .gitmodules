@@ -1,3 +1,6 @@
 [submodule "lib/objectconverters"]
 	path = lib/objectconverters
 	url = ../../lib/objectconverters
+[submodule "lib/XSuperObject"]
+	path = lib/XSuperObject
+	url = git@gitlab.rarus.ru:dr-system/lib/XSuperJSON.git
