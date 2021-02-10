@@ -4,15 +4,15 @@ interface
 
 uses
   System.SysUtils, System.Types, System.UITypes, System.Classes,
-  System.Variants,
+  System.Variants, System.DateUtils,
   FMX.Types, FMX.Controls, FMX.Forms, FMX.Graphics, FMX.Dialogs, http.bridge,
   FMX.Controls.Presentation, FMX.StdCtrls, FMX.Memo.Types, FMX.ScrollBox,
   FMX.Memo,  System.TypInfo,   System.Rtti, System.JSON,
-  XSuperObject,
+  XSuperObject,    System.Hash,
   System.Net.HttpClient,  System.Net.URLClient, rest.rio,
 
   //
-  uJsonConverter;
+  uJsonConverter, FMX.Objects, FMX.Layouts;
 
 type
   TOperation = record
@@ -61,6 +61,13 @@ type
     function Versions: RVersions;
   end;
 
+  //0b38bed8-3770-4181-bdb6-d9edf680038c.jpg
+  IABSCloudRarus = interface(IHTTPBridge)
+    [GET('api/hs/customer_display/background/{filename}')]
+    function GetImage([PATH('filename')] FilrNamt : String) : TBytesStream;
+  end;
+
+
 type
   TfrmTestHTTPBridge = class(TForm, IHTTPBridgeInterceptor, IConverterFactory)
     Memo1: TMemo;
@@ -70,10 +77,14 @@ type
     lblStatus: TLabel;
     btnGetOrganization: TButton;
     pnlButtons: TPanel;
+    btGetImage: TButton;
+    Layout1: TLayout;
+    Image1: TImage;
     procedure btnPingClick(Sender: TObject);
     procedure btnSignInClick(Sender: TObject);
     procedure btnGetOrganizationClick(Sender: TObject);
     procedure FormCreate(Sender: TObject);
+    procedure btGetImageClick(Sender: TObject);
   private
     FStartTime: Cardinal;
     FToken: string;
@@ -82,6 +93,7 @@ type
     StableVersion : String;
   private
     function GetApi: IEcrCloud;
+    function GetABSApi: IABSCloudRarus;
     procedure Start;
     procedure Stop;
   private
@@ -92,8 +104,11 @@ type
 
     function Serialize(Value : TValue) : TStringStream;
     function DeSerialize(const Value : TStringStream; TypeInfo : TRttiType) : TValue;
+    function CheckResponse(AResponse: TJSONObject): string;
   public
     { Public declarations }
+    procedure GetImage;
+    function CalcToken(out TimeStamp : string) : String;
   end;
 
 var
@@ -120,6 +135,11 @@ procedure TfrmTestHTTPBridge.BeforeExecute(const ARequestMethod,
   AURIStr: string; const ASourceStream, AContentStream: TStringStream;
   var AHeaders: TNetHeaders);
 begin
+end;
+
+procedure TfrmTestHTTPBridge.btGetImageClick(Sender: TObject);
+begin
+  GetImage;
 end;
 
 procedure TfrmTestHTTPBridge.btnGetOrganizationClick(Sender: TObject);
@@ -167,6 +187,80 @@ begin
   Memo1.Lines.Add(LResponse.access_token);
 end;
 
+function TfrmTestHTTPBridge.CalcToken(out TimeStamp : string): String;
+begin
+  TimeStamp := IntToStr(DateTimeToUnix(Now, False) * 1000);
+  Result := UpperCase(THashSHA1.GetHashString(TimeStamp + 'STOI-PC'));
+  Result := UpperCase(Result);
+end;
+
+function TfrmTestHTTPBridge.GetABSApi: IABSCloudRarus;
+var
+  LTimeStamp, LToken : String;
+  LJsonObj : TJSONObject;
+begin
+  LToken := CalcToken(LTimeStamp);
+  Result := HTTPBridge
+    .Build<IABSCloudRarus>
+    .BaseURL('https://demo-ads.corp.rarus-cloud.ru')
+//    .AddHeader('content-type: application/json')
+    .AddHeader('DeviceID','STOI-PC')
+    .AddHeader('ACCESS-TOKEN', LToken)
+    .AddHeader('TimeStamp', LTimeStamp)
+    .AddInterceptor(
+      procedure (Response : IHTTPResponse; const ASourceStream :  TStringStream)
+      var
+        ct : String;
+      begin
+        ct := Response.HeaderValue['content-type'];
+        if ct.Contains('application/json') then
+        begin
+          LJsonObj := TJSONObject.ParseJSONValue(ASourceStream.DataString) as TJSONObject;
+          try
+             raise EHTTPBridgeException.Create(CheckResponse(LJsonObj));
+          finally
+            FreeAndNil(LJsonObj);
+          end;
+
+        end;
+
+      end)
+    .AddInterceptor(
+      procedure (const ARequestMethod, AURIStr: string; const ASourceStream, AContentStream: TStream;
+        var AHeaders: TNetHeaders)
+      begin
+        Memo1.Lines.Add(ARequestMethod+' '+AURIStr);
+      end)
+    .Get;
+end;
+
+
+function TfrmTestHTTPBridge.CheckResponse(AResponse: TJSONObject): string;
+type
+  TOperation = record
+    code: Integer;
+    message: string;
+  end;
+
+  TCommonResponse = record
+  public
+    operation: TOperation;
+  end;
+
+var
+  LReponse: TCommonResponse;
+begin
+  LReponse := TJsonConverter.JsonToRecord<TCommonResponse>(AResponse);
+  Result := LReponse.operation.message;
+  if LReponse.operation.code <> 0 then
+  begin
+    if LReponse.operation.code = -1 then
+      Result := Result + '.  : ' + AResponse.ToString;
+    raise EHTTPStatusException.Create(LReponse.operation.code, Result, 'капец - 200 код ошибки');
+  end;
+end;
+
+
 function TfrmTestHTTPBridge.GetApi: IEcrCloud;
 begin
   Result := HTTPBridge
@@ -191,6 +285,16 @@ begin
         end;
       end)
     .Get;
+end;
+
+procedure TfrmTestHTTPBridge.GetImage;
+var
+  bs : TBytesStream;
+begin
+  bs := GetABSApi.GetImage('0b38bed8-3770-4181-bdb6-d9edf680038c.jpg');
+  bs.SaveToFile('D:\111111\222\image.jpg');
+  Image1.Bitmap.LoadFromStream(bs);
+  FreeAndNil(bs);
 end;
 
 procedure TfrmTestHTTPBridge.DebugLog(const message: String);

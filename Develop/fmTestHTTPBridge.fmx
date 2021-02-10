@@ -3,34 +3,23 @@ object frmTestHTTPBridge: TfrmTestHTTPBridge
   Top = 0
   Caption = 'Test HTTP bridge'
   ClientHeight = 497
-  ClientWidth = 416
+  ClientWidth = 789
   Position = ScreenCenter
   FormFactor.Width = 320
   FormFactor.Height = 480
   FormFactor.Devices = [Desktop]
   OnCreate = FormCreate
   DesignerMasterStyle = 0
-  object Memo1: TMemo
-    Touch.InteractiveGestures = [Pan, LongTap, DoubleTap]
-    DataDetectorTypes = []
-    Align = Client
-    Size.Width = 416.000000000000000000
-    Size.Height = 398.000000000000000000
-    Size.PlatformDefault = False
-    TabOrder = 1
-    Viewport.Width = 412.000000000000000000
-    Viewport.Height = 394.000000000000000000
-  end
   object statStatus: TStatusBar
     Position.Y = 471.000000000000000000
     ShowSizeGrip = True
-    Size.Width = 416.000000000000000000
+    Size.Width = 789.000000000000000000
     Size.Height = 26.000000000000000000
     Size.PlatformDefault = False
-    TabOrder = 2
+    TabOrder = 1
     object lblStatus: TLabel
       Align = Client
-      Size.Width = 416.000000000000000000
+      Size.Width = 789.000000000000000000
       Size.Height = 26.000000000000000000
       Size.PlatformDefault = False
       TabOrder = 0
@@ -38,10 +27,10 @@ object frmTestHTTPBridge: TfrmTestHTTPBridge
   end
   object pnlButtons: TPanel
     Align = Top
-    Size.Width = 416.000000000000000000
+    Size.Width = 789.000000000000000000
     Size.Height = 73.000000000000000000
     Size.PlatformDefault = False
-    TabOrder = 4
+    TabOrder = 3
     object btnPing: TButton
       Position.X = 16.000000000000000000
       Position.Y = 16.000000000000000000
@@ -65,6 +54,44 @@ object frmTestHTTPBridge: TfrmTestHTTPBridge
       TabOrder = 2
       Text = 'Get organization'
       OnClick = btnGetOrganizationClick
+    end
+    object btGetImage: TButton
+      Position.X = 352.000000000000000000
+      Position.Y = 16.000000000000000000
+      Size.Width = 105.000000000000000000
+      Size.Height = 22.000000000000000000
+      Size.PlatformDefault = False
+      TabOrder = 3
+      Text = 'Get image'
+      OnClick = btGetImageClick
+    end
+  end
+  object Layout1: TLayout
+    Align = Client
+    Size.Width = 789.000000000000000000
+    Size.Height = 398.000000000000000000
+    Size.PlatformDefault = False
+    TabOrder = 5
+    object Memo1: TMemo
+      Touch.InteractiveGestures = [Pan, LongTap, DoubleTap]
+      DataDetectorTypes = []
+      Align = Client
+      Size.Width = 368.000000000000000000
+      Size.Height = 398.000000000000000000
+      Size.PlatformDefault = False
+      TabOrder = 1
+      Viewport.Width = 364.000000000000000000
+      Viewport.Height = 394.000000000000000000
+    end
+    object Image1: TImage
+      MultiResBitmap = <
+        item
+        end>
+      Align = Right
+      Position.X = 368.000000000000000000
+      Size.Width = 421.000000000000000000
+      Size.Height = 398.000000000000000000
+      Size.PlatformDefault = False
     end
   end
 end

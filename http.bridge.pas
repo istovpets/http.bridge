@@ -309,7 +309,7 @@ var
   LAttrValue, S: string;
   LValue: TValue;
 begin
-  SetLength(AHeaders, 0);
+
   AHttpQuery := '';
   LParams := AMethod.GetParameters;
 
@@ -424,6 +424,7 @@ function HTTPBridge.ConvertResult(AMethod: TRttiMethod;
   AContentStream: TStringStream): TValue;
 var
   St : TStringStream;
+  bs : TBytesStream;
 begin
   if Assigned(AMethod.ReturnType) then
   begin
@@ -436,6 +437,12 @@ begin
       st := TStringStream.Create(AContentStream.DataString, TEncoding.UTF8);
       Result := TValue.From<TStringStream>(St);
     end else begin
+    if (AMethod.ReturnType.TypeKind=tkClass) and (AMethod.ReturnType.Handle.Name='TBytesStream') then
+    begin
+      bs := TBytesStream.Create();
+      bs.LoadFromStream(AContentStream);
+      Result := TValue.From<TBytesStream>(bs);
+    end else begin
 
       if Assigned(FConverter) then
       begin
@@ -444,6 +451,7 @@ begin
         raise EHTTPBridgeException.Create('Не задан конвертер данных');
     end;
 
+    end;
   end;
 end;
 
