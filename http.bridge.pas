@@ -42,12 +42,16 @@ type
   HEADERS = class(TValueAttribute);
   QUERY = class(TValueAttribute);
   PATH = class(TValueAttribute);
+  DELETE = class(TValueAttribute);
+<<<<<<< Updated upstream
 
   TMethodAttribute = class(TValueAttribute);
   POST = class(TMethodAttribute);
   PUT = class(TMethodAttribute);
   GET = class(TMethodAttribute);
   DELETE = class(TMethodAttribute);
+=======
+>>>>>>> Stashed changes
 
   IHTTPBridgeInterceptor = interface
     procedure DebugLog(const message: String);
@@ -97,7 +101,8 @@ type
     function AddHeader(const Value: String): IBuilder<T>; overload;
     function AddHeader(const Name, Value: String): IBuilder<T>; overload;
     function AddPath(const Pattern, Value: String): IBuilder<T>;
-    function SetConverter(Value: IConverterFactory): IBuilder<T>;
+    function SetConverter(Value: IConverterFactory): IBuilder<T>; overload;
+    function SetConverter(Value: IConverterFactory; TypeInfo : PTypeInfo): IBuilder<T>; overload;
     function Get: T;
   end;
 
@@ -116,7 +121,8 @@ type
     function AddHeader(const Value: String): IBuilder<T>; overload;
     function AddHeader(const Name, Value: String): IBuilder<T>; overload;
     function AddPath(const Pattern, Value: String): IBuilder<T>;
-    function SetConverter(Value: IConverterFactory): IBuilder<T>;
+    function SetConverter(Value: IConverterFactory): IBuilder<T>; overload;
+    function SetConverter(Value: IConverterFactory; TypeInfo : PTypeInfo): IBuilder<T>; overload;
     function Get: T;
   public
     procedure AfterConstruction; override;
@@ -141,6 +147,7 @@ type
     [WEAK]
     ListInterceptors: THTTPBridgeListInterceptors;
     FConverter : IConverterFactory;
+    FConverters : TDictionary<TTypeInfo, IConverterFactory>;
     FCommonHeaders : TNetHeaders;
     FCommonPaths : TStringList;
     FUrl: String;
@@ -230,6 +237,7 @@ begin
   FCommonHeaders := [];
   FConverter := nil;
   FCommonPaths := TStringList.Create;
+  FConverters := TDictionary<TTypeInfo, IConverterFactory>.Create;
 end;
 
 procedure HTTPBridge.DebugLog(const AMessage: String);
@@ -251,6 +259,9 @@ begin
   Pointer(FInterface) := nil;
   FreeAndNil(ListInterceptors);
   FreeAndNil(FCommonPaths);
+  FConverter := nil;
+  FConverters.Clear;
+  FreeAndNil(FConverters);
   inherited;
 end;
 
@@ -413,12 +424,14 @@ begin
 
   for LAttr in AMethod.GetAttributes do
   begin
-    if (LAttr.InheritsFrom(TMethodAttribute)) then
+    if (LAttr is GET) or (LAttr is POST) or (LAttr is DELETE) then
     begin
       if LAttr is GET then
         AHttpMethod := sHTTPMethodGet
       else if LAttr is POST then
         AHttpMethod := sHTTPMethodPost
+      else if LAttr is DELETE then
+        AHttpMethod := sHTTPMethodDelete
       else if LAttr is PUT then
         AHttpMethod := sHTTPMethodPut
       else if LAttr is DELETE then
@@ -448,6 +461,7 @@ function HTTPBridge.ConvertBody(AMethod: TRttiMethod;
 var
   LStream : TStream;
   LJson : TJSONObject;
+  conv : IConverterFactory;
 begin
   if AArg.IsType<String> then
     Result := TStringStream.Create(AArg.AsString, TEncoding.UTF8)
@@ -465,9 +479,12 @@ begin
   end
   else
   begin
-    if Assigned(FConverter) then
+    conv := nil;
+    if not FConverters.TryGetValue(AArg.TypeInfo^, conv) then
+      conv := FConverter;
+    if Assigned(conv) then
     begin
-      Result := FConverter.Serialize(AArg);
+      Result := conv.Serialize(AArg);
     end else
       raise EHTTPBridgeException.Create('Не задан конвертер данных');
   end;
@@ -478,6 +495,7 @@ function HTTPBridge.ConvertResult(ReturnType: TRttiType;
 var
   St : TStringStream;
   bs : TBytesStream;
+  conv : IConverterFactory;
 begin
   if Assigned(ReturnType) then
   begin
@@ -496,10 +514,13 @@ begin
       bs.LoadFromStream(AContentStream);
       Result := TValue.From<TBytesStream>(bs);
     end else begin
+      conv := nil;
+      if not FConverters.TryGetValue(AMethod.ReturnType.Handle^, conv) then
+      conv := FConverter;
 
-      if Assigned(FConverter) then
+      if Assigned(conv) then
       begin
-        Result := FConverter.DeSerialize(AContentStream, ReturnType.Handle);
+        Result := conv.DeSerialize(AContentStream, AMethod.ReturnType);
       end else
         raise EHTTPBridgeException.Create('Не задан конвертер данных');
     end;
@@ -637,6 +658,13 @@ end;
 function TBuilderImplementation<T>.Get: T;
 begin
   Result := FObj;
+end;
+
+function TBuilderImplementation<T>.SetConverter(Value: IConverterFactory;
+  TypeInfo: PTypeInfo): IBuilder<T>;
+begin
+  FBridge.FConverters.AddOrSetValue(TypeInfo^, Value);
+  Result := Self;
 end;
 
 function TBuilderImplementation<T>.SetConverter(
