@@ -18,6 +18,16 @@ const
 
 type
 
+
+  EMPTY = class
+  public
+    const &String = 'Null';
+    const &Integer = 999999999;
+    const &Float = 999999999.99;
+  protected
+    class function ValueIsEmpty(const Value : TValue) : System.Boolean;
+  end;
+
   TValueAttribute = class(TCustomAttribute)
   private
     FValue: String;
@@ -30,11 +40,14 @@ type
   BODY = class(TCustomAttribute);
   HEADER = class(TValueAttribute);
   HEADERS = class(TValueAttribute);
-  POST = class(TValueAttribute);
-  PUT = class(TValueAttribute);
-  GET = class(TValueAttribute);
   QUERY = class(TValueAttribute);
   PATH = class(TValueAttribute);
+
+  TMethodAttribute = class(TValueAttribute);
+  POST = class(TMethodAttribute);
+  PUT = class(TMethodAttribute);
+  GET = class(TMethodAttribute);
+  DELETE = class(TMethodAttribute);
 
   IHTTPBridgeInterceptor = interface
     procedure DebugLog(const message: String);
@@ -46,7 +59,7 @@ type
   THTTPBridgeInterceptorBeforeExecuteProc = reference to procedure (const ARequestMethod, AURIStr: string; const ASourceStream, AContentStream: TStream;
   var AHeaders: TNetHeaders);
 
-  THTTPBridgeInterceptorAfterExecuteProc = reference to procedure (LResponse: IHTTPResponse; const AContentStream: TStringStream);
+  THTTPBridgeInterceptorAfterExecuteProc = reference to procedure (const ARequestMethod, AURIStr: string; LResponse: IHTTPResponse; const AContentStream: TStringStream);
 
   THTTPBridgeInterceptorDebugLogProc = reference to procedure (const message: String);
 
@@ -72,7 +85,7 @@ type
 
   IConverterFactory = interface
     function Serialize(Value : TValue) : TStringStream;
-    function DeSerialize(const Value : TStringStream; TypeInfo : TRttiType) : TValue;
+    function DeSerialize(const Value : TStringStream; TypeInfo : PTypeInfo) : TValue;
   end;
 
   IBuilder<T> = interface
@@ -135,7 +148,7 @@ type
     procedure DebugLog(const AMessage: String);
     procedure BeforeExecute(const ARequestMethod, AURIStr: string; const ASourceStream, AContentStream: TStringStream;
       var AHeaders: TNetHeaders);
-    procedure AfterExecute(LResponse: IHTTPResponse; const AContentStream: TStringStream);
+    procedure AfterExecute(const ARequestMethod, AURIStr: string; LResponse: IHTTPResponse; const AContentStream: TStringStream);
 
 
     procedure ParseMethodAttrs(AMethod: TRttiMethod;
@@ -144,7 +157,7 @@ type
       var AHeaders: TNetHeaders; var AHttpQuery, AHttpPath: string;
       var ASourceStream: TStringStream);
 
-    function ConvertResult(AMethod: TRttiMethod;
+    function ConvertResult(ReturnType: TRttiType;
       AContentStream: TStringStream): TValue;
     function ConvertBody(AMethod: TRttiMethod; const AArg : TValue) : TStringStream;
 
@@ -154,6 +167,8 @@ type
     function InternalQI(const IID: TGUID; out obj): HRESULT; stdcall;
     procedure InvokeMethod(AMethod: TRttiMethod; const AArgs: TArray<TValue>;
       out AResult: TValue);
+    procedure InvokeMethodDirect(AMethod: TRttiMethod; const AArgs: TArray<TValue>;
+      out AResult: TValue; ResultType : TRttiType);
   protected
     constructor Create(AValue: PTypeInfo);
     class function InternalBuild<T>(out ABridge: HTTPBridge): T;
@@ -176,6 +191,8 @@ type
   end;
 
 implementation
+
+uses http.bridge.rx;
 
 function CorrectPath(const APath: string): string;
 begin
@@ -240,6 +257,36 @@ end;
 procedure HTTPBridge.InvokeMethod(AMethod: TRttiMethod; const AArgs: TArray<TValue>;
   out AResult: TValue);
 var
+  ps : TObservable;
+begin
+  ps := Observable.Single(AMethod.ReturnType,
+    procedure (const Emmiter : IEmmiter<TValue>)
+    var
+      Res : TValue;
+    begin
+      try
+        InvokeMethodDirect(AMethod, AArgs, Res, (ps as IObservableInfo).GetSubItemType);
+        Emmiter.OnNext(Res);
+        Emmiter.OnComplete;
+      except on E : Exception do
+        Emmiter.OnError(E);
+      end;
+    end);
+
+  if Assigned(ps) then
+  begin
+     TValue.Make(@ps, AMethod.ReturnType.Handle, AResult);
+  end else
+  begin
+    InvokeMethodDirect(AMethod, AArgs, AResult, nil);
+  end;
+
+end;
+
+
+procedure HTTPBridge.InvokeMethodDirect(AMethod: TRttiMethod; const AArgs: TArray<TValue>;
+  out AResult: TValue; ResultType : TRttiType);
+var
   LHttpPath, LHttpQuery, LHttpMethod: String;
   LHttpClient: TNetHTTPClient;
   LUrl: String;
@@ -248,6 +295,7 @@ var
   LHttpHeaders: TArray<TNetHeader>;
   I : Integer;
 begin
+
   DebugLog('Invoke [' + AMethod.Name + ']');
 
   LSourceStream := nil;
@@ -277,13 +325,12 @@ begin
       LContentStream, LHttpHeaders);
     LResponse := LHttpClient.Execute(LHttpMethod, LUrl, LSourceStream,
       LContentStream, LHttpHeaders);
-    AfterExecute(LResponse, LContentStream);
+//    if LUrl.Contains('/user/assortment') then sleep(5000);
+    AfterExecute(LHttpMethod, LUrl, LResponse, LContentStream);
 
-    if LResponse.StatusCode <> 200 then
-      raise EHTTPStatusException.Create(LResponse.StatusCode,
-        LResponse.StatusText, LContentStream.DataString);
-
-    AResult := ConvertResult(AMethod, LContentStream);
+    if not Assigned(ResultType) then
+      ResultType := AMethod.ReturnType;
+    AResult := ConvertResult(ResultType, LContentStream);
 
   finally
     FreeAndNil(LSourceStream);
@@ -330,6 +377,11 @@ begin
       end
       else if LAttr is QUERY then
       begin
+
+        if EMPTY.ValueIsEmpty(AArgs[I + 1]) then
+          Continue;
+
+
         if not AHttpQuery.IsEmpty then
           AHttpQuery := AHttpQuery + '&';
         AHttpQuery := AHttpQuery + LAttrValue + '=' + TNetEncoding.Url.Encode
@@ -355,21 +407,22 @@ var
   LAttr: TCustomAttribute;
   HeaderName, HeaderValue : String;
   Index : Integer;
-  I: Integer;
 begin
   AHttpMethod := '';
   AHttpPath := '';
 
   for LAttr in AMethod.GetAttributes do
   begin
-    if (LAttr is GET) or (LAttr is POST) then
+    if (LAttr.InheritsFrom(TMethodAttribute)) then
     begin
       if LAttr is GET then
         AHttpMethod := sHTTPMethodGet
       else if LAttr is POST then
         AHttpMethod := sHTTPMethodPost
       else if LAttr is PUT then
-        AHttpMethod := sHTTPMethodPut;
+        AHttpMethod := sHTTPMethodPut
+      else if LAttr is DELETE then
+        AHttpMethod := sHTTPMethodDelete;
       AHttpPath := AHttpPath + TValueAttribute(LAttr).Value;
     end;
     if LAttr is HEADERS then
@@ -420,24 +473,24 @@ begin
   end;
 end;
 
-function HTTPBridge.ConvertResult(AMethod: TRttiMethod;
+function HTTPBridge.ConvertResult(ReturnType: TRttiType;
   AContentStream: TStringStream): TValue;
 var
   St : TStringStream;
   bs : TBytesStream;
 begin
-  if Assigned(AMethod.ReturnType) then
+  if Assigned(ReturnType) then
   begin
-    if AMethod.ReturnType.TypeKind = tkString then
+    if ReturnType.TypeKind = tkString then
     begin
       Result := TValue.From(AContentStream.DataString);
     end else
-    if (AMethod.ReturnType.TypeKind=tkClass) and (AMethod.ReturnType.Handle.Name='TStringStream') then
+    if (ReturnType.TypeKind=tkClass) and (ReturnType.Handle.Name='TStringStream') then
     begin
       st := TStringStream.Create(AContentStream.DataString, TEncoding.UTF8);
       Result := TValue.From<TStringStream>(St);
     end else begin
-    if (AMethod.ReturnType.TypeKind=tkClass) and (AMethod.ReturnType.Handle.Name='TBytesStream') then
+    if (ReturnType.TypeKind=tkClass) and (ReturnType.Handle.Name='TBytesStream') then
     begin
       bs := TBytesStream.Create();
       bs.LoadFromStream(AContentStream);
@@ -446,7 +499,7 @@ begin
 
       if Assigned(FConverter) then
       begin
-        Result := FConverter.DeSerialize(AContentStream, AMethod.ReturnType);
+        Result := FConverter.DeSerialize(AContentStream, ReturnType.Handle);
       end else
         raise EHTTPBridgeException.Create('Не задан конвертер данных');
     end;
@@ -455,7 +508,7 @@ begin
   end;
 end;
 
-procedure HTTPBridge.AfterExecute(LResponse: IHTTPResponse;
+procedure HTTPBridge.AfterExecute(const ARequestMethod, AURIStr: string; LResponse: IHTTPResponse;
   const AContentStream: TStringStream);
 var
   Interceptor: RHTTPBridgeInterceptor;
@@ -465,7 +518,7 @@ begin
     if Assigned(Interceptor.Interceptor1) then
        Interceptor.Interceptor1.AfterExecute(LResponse, AContentStream);
     if Assigned(Interceptor.Interceptor3) then
-       Interceptor.Interceptor3(LResponse, AContentStream);
+       Interceptor.Interceptor3(ARequestMethod, AURIStr, LResponse, AContentStream);
   end;
 end;
 
@@ -632,6 +685,41 @@ begin
   self.Interceptor2 := Interceptor2;
   self.Interceptor3 := Interceptor3;
   self.Interceptor4 := Interceptor4;
+end;
+
+{ EMPTY }
+
+class function EMPTY.ValueIsEmpty(const Value: TValue): System.Boolean;
+begin
+  Result := System.Boolean(True);
+  case Value.Kind of
+    tkInt64,
+    tkInteger: Result := Value.AsOrdinal=&Integer;
+    tkFloat: Result := Value.AsExtended=&Float;
+    tkString,
+    tkUString,
+    tkLString,
+    tkWString: Result := Value.AsString=&String;
+    tkEnumeration: Result := False;
+
+    else
+      raise Exception.Create('Неизвестный тип параметра');
+{    tkVariant: ;
+    tkWChar: ;
+    tkChar: ;
+    tkArray: ;
+    tkRecord: ;
+    tkInterface: ;
+    tkDynArray: ;
+    tkClassRef: ;
+    tkPointer: ;
+    tkProcedure: ;
+    tkMRecord: ;
+    tkUnknown: ;
+    tkSet: ;
+    tkClass: ;
+    tkMethod: ;}
+  end;
 end;
 
 end.
