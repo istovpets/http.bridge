@@ -42,16 +42,13 @@ type
   HEADERS = class(TValueAttribute);
   QUERY = class(TValueAttribute);
   PATH = class(TValueAttribute);
-  DELETE = class(TValueAttribute);
-<<<<<<< Updated upstream
+
 
   TMethodAttribute = class(TValueAttribute);
   POST = class(TMethodAttribute);
   PUT = class(TMethodAttribute);
   GET = class(TMethodAttribute);
   DELETE = class(TMethodAttribute);
-=======
->>>>>>> Stashed changes
 
   IHTTPBridgeInterceptor = interface
     procedure DebugLog(const message: String);
@@ -270,19 +267,23 @@ procedure HTTPBridge.InvokeMethod(AMethod: TRttiMethod; const AArgs: TArray<TVal
 var
   ps : TObservable;
 begin
-  ps := Observable.Single(AMethod.ReturnType,
-    procedure (const Emmiter : IEmmiter<TValue>)
-    var
-      Res : TValue;
-    begin
-      try
-        InvokeMethodDirect(AMethod, AArgs, Res, (ps as IObservableInfo).GetSubItemType);
-        Emmiter.OnNext(Res);
-        Emmiter.OnComplete;
-      except on E : Exception do
-        Emmiter.OnError(E);
-      end;
-    end);
+  ps := nil;
+  if AMethod.ReturnType<>nil then
+  begin
+    ps := Observable.Single(AMethod.ReturnType,
+      procedure (const Emmiter : IEmmiter<TValue>)
+      var
+        Res : TValue;
+      begin
+        try
+          InvokeMethodDirect(AMethod, AArgs, Res, (ps as IObservableInfo).GetSubItemType);
+          Emmiter.OnNext(Res);
+          Emmiter.OnComplete;
+        except on E : Exception do
+          Emmiter.OnError(E);
+        end;
+      end);
+  end;
 
   if Assigned(ps) then
   begin
@@ -515,12 +516,12 @@ begin
       Result := TValue.From<TBytesStream>(bs);
     end else begin
       conv := nil;
-      if not FConverters.TryGetValue(AMethod.ReturnType.Handle^, conv) then
+      if not FConverters.TryGetValue(ReturnType.Handle^, conv) then
       conv := FConverter;
 
       if Assigned(conv) then
       begin
-        Result := conv.DeSerialize(AContentStream, AMethod.ReturnType);
+        Result := conv.DeSerialize(AContentStream, ReturnType.Handle);
       end else
         raise EHTTPBridgeException.Create('Не задан конвертер данных');
     end;

@@ -2346,7 +2346,7 @@ var
 begin
   for Item in List do
   begin
-    FreeAndNil(Item);
+    Item.Free;
   end;
   List.Clear;
 end;
@@ -2416,7 +2416,7 @@ begin
       if Item.Emmiter=Emmiter then
       begin
         List.Remove(Item);
-        FreeAndNil(Item);
+        Item.Free;
         break;
       end;
     end;
