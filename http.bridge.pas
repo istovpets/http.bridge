@@ -194,6 +194,9 @@ type
     constructor Create(ACode: Integer; const AText, AContent: string);
   end;
 
+procedure SetCustomHeaderValue(var AHeaders: TNetHeaders;
+  const AName, Value: string);
+
 implementation
 
 uses http.bridge.rx;
@@ -204,6 +207,28 @@ begin
   if (not APath.IsEmpty) and (not APath.StartsWith('/')) then
     Result := '/' + Result;
 end;
+
+procedure SetCustomHeaderValue(var AHeaders: TNetHeaders;
+  const AName, Value: string);
+var
+  I, Max: Integer;
+begin
+  I := 0;
+  Max := Length(AHeaders);
+  while I < Max do
+  begin
+    if string.CompareText(AHeaders[I].Name, AName) = 0 then
+      Break;
+    Inc(I);
+  end;
+  if I = Max then
+  begin
+    SetLength(AHeaders, Max + 1);
+    AHeaders[I].Name := AName;
+  end;
+  AHeaders[I].Value := Value;
+end;
+
 
 { HTTPBridge }
 
