@@ -640,23 +640,25 @@ end;
 function TBuilderImplementation<T>.AddHeader(const Name,
   Value: String): IBuilder<T>;
 begin
-  FBridge.FCommonHeaders := FBridge.FCommonHeaders + [TNetHeader.Create(Name, Value)];
+  SetCustomHeaderValue(FBridge.FCommonHeaders, Name, Value);
   Result := Self;
 end;
 
 function TBuilderImplementation<T>.AddHeader(const Value: String): IBuilder<T>;
 var
-  Index : Integer;
+  Index: Integer;
 begin
   Index := Value.IndexOf(':');
-  if Index<=0 then
-    raise EHTTPBridgeException.Create('Некорректный формат заголовка ['+Value+']');
-  FBridge.FCommonHeaders := FBridge.FCommonHeaders + [TNetHeader.Create(Value.Substring(0, Index).Trim, Value.Substring(Index+1).Trim)];
+  if Index <= 0 then
+    raise EHTTPBridgeException.Create('Некорректный формат заголовка [' +
+      Value + ']');
+  SetCustomHeaderValue(FBridge.FCommonHeaders, Value.Substring(0, Index).Trim,
+    Value.Substring(Index + 1).Trim);
   Result := Self;
 end;
 
-function TBuilderImplementation<T>.AddInterceptor(
-  Value: THTTPBridgeInterceptorDebugLogProc): IBuilder<T>;
+function TBuilderImplementation<T>.AddInterceptor
+  (Value: THTTPBridgeInterceptorDebugLogProc): IBuilder<T>;
 begin
   FBridge.ListInterceptors.Add(RHTTPBridgeInterceptor.New(nil, nil, nil, Value));
   Result := Self;
