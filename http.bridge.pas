@@ -747,7 +747,6 @@ end;
 
 class function EMPTY.ValueIsEmpty(const Value: TValue): System.Boolean;
 begin
-  Result := System.Boolean(True);
   case Value.Kind of
     tkInt64,
     tkInteger: Result := Value.AsOrdinal=&Integer;

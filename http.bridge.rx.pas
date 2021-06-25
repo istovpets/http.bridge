@@ -264,7 +264,7 @@ type
     procedure Clear;
 
     function Emmiters(Proc : TProc<IEmmiter<TValue>>) : TObservable; overload; override;
-    function Emmiters(Proc : TProc<IEmmiter<T>>) : TObservable<T,T1>; overload;
+    function Emmiters(Proc : TProc<IEmmiter<T>>) : TObservable<T,T1>; reintroduce; overload;
 
     function InternalGetBlocked : T;
   public
@@ -482,19 +482,27 @@ type
 
     function GetCurrentScheduller: ISchedulersInternalItem;
     procedure SetCurrentScheduller(const Value: ISchedulersInternalItem);
+    {$HINTS OFF}
     property CurrentScheduller: ISchedulersInternalItem read GetCurrentScheduller write SetCurrentScheduller;
-    
+    {$HINTS ON}
+
     function GetErrorObservable: TObservable;
     procedure SetErrorObservable(const Value: TObservable);
+    {$HINTS OFF}
     property ErrorObservable: TObservable read GetErrorObservable write SetErrorObservable;
+    {$HINTS ON}
 
     function GetBeforeEmmierStart: TProc;
     procedure SetBeforeEmmierStart(const Value: TProc);
+    {$HINTS OFF}
     property BeforeEmmierStart: TProc read GetBeforeEmmierStart write SetBeforeEmmierStart;
+    {$HINTS ON}
 
     function GetRoot: TObservable;
     procedure SetRoot(const Value: TObservable);
+    {$HINTS OFF}
     property Root: TObservable read GetRoot write SetRoot;
+    {$HINTS ON}
 
     
     function Active : Boolean;
@@ -1695,7 +1703,6 @@ class function Observable.Interval(Delay, Period,
   RepeatCount: Cardinal): TObservable<Integer>;
 var
   Res : TObservable<Integer>;
-  Proc : TProc<IEmmiter<Integer>>;
 begin
   Res := TObservable<Integer>.Create(nil);
   Res.FRoot := True;
