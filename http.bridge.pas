@@ -64,16 +64,29 @@ type
 
   THTTPBridgeInterceptorDebugLogProc = reference to procedure (const message: String);
 
+  THTTPBridgeInterceptorBeforeExecuteMeth = procedure (const ARequestMethod, AURIStr: string; const ASourceStream, AContentStream: TStream;
+  var AHeaders: TNetHeaders) of object;
+
+  THTTPBridgeInterceptorAfterExecuteMeth = procedure (const ARequestMethod, AURIStr: string; LResponse: IHTTPResponse; const AContentStream: TStringStream) of object;
+
+  THTTPBridgeInterceptorDebugLogMeth = procedure (const message: String) of object;
 
   RHTTPBridgeInterceptor = record
     Interceptor1 : IHTTPBridgeInterceptor;
     Interceptor2 : THTTPBridgeInterceptorBeforeExecuteProc;
     Interceptor3 : THTTPBridgeInterceptorAfterExecuteProc;
     Interceptor4 : THTTPBridgeInterceptorDebugLogProc;
-    constructor New(Interceptor1 : IHTTPBridgeInterceptor;
-      Interceptor2 : THTTPBridgeInterceptorBeforeExecuteProc;
-      Interceptor3 : THTTPBridgeInterceptorAfterExecuteProc;
-      Interceptor4 : THTTPBridgeInterceptorDebugLogProc);
+    Interceptor5 : THTTPBridgeInterceptorBeforeExecuteMeth;
+    Interceptor6 : THTTPBridgeInterceptorAfterExecuteMeth;
+    Interceptor7 : THTTPBridgeInterceptorDebugLogMeth;
+    procedure Clear;
+      constructor New(Interceptor1 : IHTTPBridgeInterceptor); overload;
+      constructor New(Interceptor2 : THTTPBridgeInterceptorBeforeExecuteProc); overload;
+      constructor New(Interceptor3 : THTTPBridgeInterceptorAfterExecuteProc); overload;
+      constructor New(Interceptor4 : THTTPBridgeInterceptorDebugLogProc); overload;
+      constructor New(Interceptor5 : THTTPBridgeInterceptorBeforeExecuteMeth); overload;
+      constructor New(Interceptor6 : THTTPBridgeInterceptorAfterExecuteMeth); overload;
+      constructor New(Interceptor7 : THTTPBridgeInterceptorDebugLogMeth); overload;
   end;
 
 
@@ -95,6 +108,7 @@ type
     function AddInterceptor(Value: THTTPBridgeInterceptorBeforeExecuteProc): IBuilder<T>; overload;
     function AddInterceptor(Value: THTTPBridgeInterceptorAfterExecuteProc): IBuilder<T>; overload;
     function AddInterceptor(Value: THTTPBridgeInterceptorDebugLogProc): IBuilder<T>; overload;
+    function AddInterceptor(Value: THTTPBridgeInterceptorAfterExecuteMeth): IBuilder<T>; overload;
     function AddHeader(const Value: String): IBuilder<T>; overload;
     function AddHeader(const Name, Value: String): IBuilder<T>; overload;
     function AddPath(const Pattern, Value: String): IBuilder<T>;
@@ -115,6 +129,7 @@ type
     function AddInterceptor(Value: THTTPBridgeInterceptorBeforeExecuteProc): IBuilder<T>; overload;
     function AddInterceptor(Value: THTTPBridgeInterceptorAfterExecuteProc): IBuilder<T>; overload;
     function AddInterceptor(Value: THTTPBridgeInterceptorDebugLogProc): IBuilder<T>; overload;
+    function AddInterceptor(Value: THTTPBridgeInterceptorAfterExecuteMeth): IBuilder<T>; overload;
     function AddHeader(const Value: String): IBuilder<T>; overload;
     function AddHeader(const Name, Value: String): IBuilder<T>; overload;
     function AddPath(const Pattern, Value: String): IBuilder<T>;
@@ -272,6 +287,8 @@ begin
        Interceptor.Interceptor1.DebugLog(AMessage);
     if Assigned(Interceptor.Interceptor4) then
        Interceptor.Interceptor4(AMessage);
+    if Assigned(Interceptor.Interceptor7) then
+       Interceptor.Interceptor7(AMessage);
   end;
 end;
 
@@ -566,6 +583,8 @@ begin
        Interceptor.Interceptor1.AfterExecute(LResponse, AContentStream);
     if Assigned(Interceptor.Interceptor3) then
        Interceptor.Interceptor3(ARequestMethod, AURIStr, LResponse, AContentStream);
+    if Assigned(Interceptor.Interceptor6) then
+       Interceptor.Interceptor6(ARequestMethod, AURIStr, LResponse, AContentStream);
   end;
 end;
 
@@ -581,6 +600,8 @@ begin
        Interceptor.Interceptor1.BeforeExecute(ARequestMethod, AURIStr, ASourceStream, AContentStream, AHeaders);
     if Assigned(Interceptor.Interceptor2) then
        Interceptor.Interceptor2(ARequestMethod, AURIStr, ASourceStream, AContentStream, AHeaders);
+    if Assigned(Interceptor.Interceptor5) then
+       Interceptor.Interceptor5(ARequestMethod, AURIStr, ASourceStream, AContentStream, AHeaders);
   end;
 end;
 
@@ -626,14 +647,14 @@ end;
 function TBuilderImplementation<T>.AddInterceptor(
   Value: THTTPBridgeInterceptorBeforeExecuteProc): IBuilder<T>;
 begin
-  FBridge.ListInterceptors.Add(RHTTPBridgeInterceptor.New(nil, Value, nil, nil));
+  FBridge.ListInterceptors.Add(RHTTPBridgeInterceptor.New(Value));
   Result := Self;
 end;
 
 function TBuilderImplementation<T>.AddInterceptor(
   Value: THTTPBridgeInterceptorAfterExecuteProc): IBuilder<T>;
 begin
-  FBridge.ListInterceptors.Add(RHTTPBridgeInterceptor.New(nil, nil, Value, nil));
+  FBridge.ListInterceptors.Add(RHTTPBridgeInterceptor.New(Value));
   Result := Self;
 end;
 
@@ -660,7 +681,7 @@ end;
 function TBuilderImplementation<T>.AddInterceptor
   (Value: THTTPBridgeInterceptorDebugLogProc): IBuilder<T>;
 begin
-  FBridge.ListInterceptors.Add(RHTTPBridgeInterceptor.New(nil, nil, nil, Value));
+  FBridge.ListInterceptors.Add(RHTTPBridgeInterceptor.New(Value));
   Result := Self;
 end;
 
@@ -705,7 +726,14 @@ end;
 function TBuilderImplementation<T>.AddInterceptor(Value: IHTTPBridgeInterceptor)
   : IBuilder<T>;
 begin
-  FBridge.ListInterceptors.Add(RHTTPBridgeInterceptor.New(Value, nil, nil, nil));
+  FBridge.ListInterceptors.Add(RHTTPBridgeInterceptor.New(Value));
+  Result := Self;
+end;
+
+function TBuilderImplementation<T>.AddInterceptor(
+  Value: THTTPBridgeInterceptorAfterExecuteMeth): IBuilder<T>;
+begin
+  FBridge.ListInterceptors.Add(RHTTPBridgeInterceptor.New(Value));
   Result := Self;
 end;
 
@@ -731,16 +759,63 @@ end;
 
 { RHTTPBridgeInterceptor }
 
+procedure RHTTPBridgeInterceptor.Clear;
+begin
+  Interceptor1 := nil;
+  Interceptor2 := nil;
+  Interceptor3 := nil;
+  Interceptor4 := nil;
+  Interceptor5 := nil;
+  Interceptor6 := nil;
+  Interceptor7 := nil;
+end;
 
-constructor RHTTPBridgeInterceptor.New(Interceptor1: IHTTPBridgeInterceptor;
-  Interceptor2: THTTPBridgeInterceptorBeforeExecuteProc;
-  Interceptor3: THTTPBridgeInterceptorAfterExecuteProc;
+constructor RHTTPBridgeInterceptor.New(
+  Interceptor6: THTTPBridgeInterceptorAfterExecuteMeth);
+begin
+  Clear;
+  Self.Interceptor6 := Interceptor6;
+end;
+
+constructor RHTTPBridgeInterceptor.New(
   Interceptor4: THTTPBridgeInterceptorDebugLogProc);
 begin
-  self.Interceptor1 := Interceptor1;
-  self.Interceptor2 := Interceptor2;
-  self.Interceptor3 := Interceptor3;
-  self.Interceptor4 := Interceptor4;
+  Clear;
+  Self.Interceptor4 := Interceptor4;
+end;
+
+constructor RHTTPBridgeInterceptor.New(Interceptor1: IHTTPBridgeInterceptor);
+begin
+  Clear;
+  Self.Interceptor1 := Interceptor1;
+end;
+
+constructor RHTTPBridgeInterceptor.New(
+  Interceptor2: THTTPBridgeInterceptorBeforeExecuteProc);
+begin
+  Clear;
+  Self.Interceptor2 := Interceptor2;
+end;
+
+constructor RHTTPBridgeInterceptor.New(
+  Interceptor3: THTTPBridgeInterceptorAfterExecuteProc);
+begin
+  Clear;
+  Self.Interceptor3 := Interceptor3;
+end;
+
+constructor RHTTPBridgeInterceptor.New(
+  Interceptor7: THTTPBridgeInterceptorDebugLogMeth);
+begin
+  Clear;
+  Self.Interceptor7 := Interceptor7;
+end;
+
+constructor RHTTPBridgeInterceptor.New(
+  Interceptor5: THTTPBridgeInterceptorBeforeExecuteMeth);
+begin
+  Clear;
+  Self.Interceptor5 := Interceptor5;
 end;
 
 { EMPTY }
