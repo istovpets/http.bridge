@@ -214,7 +214,9 @@ procedure SetCustomHeaderValue(var AHeaders: TNetHeaders;
 
 implementation
 
+{$IFDEF RX}
 uses http.bridge.rx;
+{$ENDIF}
 
 function CorrectPath(const APath: string): string;
 begin
@@ -306,9 +308,12 @@ end;
 
 procedure HTTPBridge.InvokeMethod(AMethod: TRttiMethod; const AArgs: TArray<TValue>;
   out AResult: TValue);
+{$IFDEF RX}
 var
   ps : TObservable;
+{$ENDIF}
 begin
+{$IFDEF RX}
   ps := nil;
   if AMethod.ReturnType<>nil then
   begin
@@ -334,7 +339,9 @@ begin
   begin
     InvokeMethodDirect(AMethod, AArgs, AResult, nil);
   end;
-
+{$ELSE}
+  InvokeMethodDirect(AMethod, AArgs, AResult, nil);
+{$ENDIF}
 end;
 
 
