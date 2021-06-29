@@ -54,20 +54,20 @@ type
     procedure DebugLog(const message: String);
     procedure BeforeExecute(const ARequestMethod, AURIStr: string; const ASourceStream, AContentStream: TStringStream;
       var AHeaders: TNetHeaders);
-    procedure AfterExecute(LResponse: IHTTPResponse; const AContentStream: TStringStream);
+    procedure AfterExecute(AResponse: IHTTPResponse; const AContentStream: TStringStream);
   end;
 
   THTTPBridgeInterceptorBeforeExecuteProc = reference to procedure (const ARequestMethod, AURIStr: string; const ASourceStream, AContentStream: TStream;
   var AHeaders: TNetHeaders);
 
-  THTTPBridgeInterceptorAfterExecuteProc = reference to procedure (const ARequestMethod, AURIStr: string; LResponse: IHTTPResponse; const AContentStream: TStringStream);
+  THTTPBridgeInterceptorAfterExecuteProc = reference to procedure (const ARequestMethod, AURIStr: string; AResponse: IHTTPResponse; const AContentStream: TStringStream);
 
   THTTPBridgeInterceptorDebugLogProc = reference to procedure (const message: String);
 
   THTTPBridgeInterceptorBeforeExecuteMeth = procedure (const ARequestMethod, AURIStr: string; const ASourceStream, AContentStream: TStream;
   var AHeaders: TNetHeaders) of object;
 
-  THTTPBridgeInterceptorAfterExecuteMeth = procedure (const ARequestMethod, AURIStr: string; LResponse: IHTTPResponse; const AContentStream: TStringStream) of object;
+  THTTPBridgeInterceptorAfterExecuteMeth = procedure (const ARequestMethod, AURIStr: string; AResponse: IHTTPResponse; const AContentStream: TStringStream) of object;
 
   THTTPBridgeInterceptorDebugLogMeth = procedure (const message: String) of object;
 
@@ -167,7 +167,7 @@ type
     procedure DebugLog(const AMessage: String);
     procedure BeforeExecute(const ARequestMethod, AURIStr: string; const ASourceStream, AContentStream: TStringStream;
       var AHeaders: TNetHeaders);
-    procedure AfterExecute(const ARequestMethod, AURIStr: string; LResponse: IHTTPResponse; const AContentStream: TStringStream);
+    procedure AfterExecute(const ARequestMethod, AURIStr: string; AResponse: IHTTPResponse; const AContentStream: TStringStream);
 
 
     procedure ParseMethodAttrs(AMethod: TRttiMethod;
@@ -579,7 +579,7 @@ begin
   end;
 end;
 
-procedure HTTPBridge.AfterExecute(const ARequestMethod, AURIStr: string; LResponse: IHTTPResponse;
+procedure HTTPBridge.AfterExecute(const ARequestMethod, AURIStr: string; AResponse: IHTTPResponse;
   const AContentStream: TStringStream);
 var
   Interceptor: RHTTPBridgeInterceptor;
@@ -587,11 +587,11 @@ begin
   for Interceptor in ListInterceptors do
   begin
     if Assigned(Interceptor.Interceptor1) then
-       Interceptor.Interceptor1.AfterExecute(LResponse, AContentStream);
+       Interceptor.Interceptor1.AfterExecute(AResponse, AContentStream);
     if Assigned(Interceptor.Interceptor3) then
-       Interceptor.Interceptor3(ARequestMethod, AURIStr, LResponse, AContentStream);
+       Interceptor.Interceptor3(ARequestMethod, AURIStr, AResponse, AContentStream);
     if Assigned(Interceptor.Interceptor6) then
-       Interceptor.Interceptor6(ARequestMethod, AURIStr, LResponse, AContentStream);
+       Interceptor.Interceptor6(ARequestMethod, AURIStr, AResponse, AContentStream);
   end;
 end;
 
