@@ -474,7 +474,7 @@ begin
 
   for LAttr in AMethod.GetAttributes do
   begin
-    if (LAttr is GET) or (LAttr is POST) or (LAttr is DELETE) then
+    if (LAttr is GET) or (LAttr is POST) or (LAttr is PUT) or (LAttr is DELETE) then
     begin
       if LAttr is GET then
         AHttpMethod := sHTTPMethodGet
