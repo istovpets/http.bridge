@@ -114,6 +114,7 @@ type
     function AddPath(const Pattern, Value: String): IBuilder<T>;
     function SetConverter(Value: IConverterFactory): IBuilder<T>; overload;
     function SetConverter(Value: IConverterFactory; TypeInfo : PTypeInfo): IBuilder<T>; overload;
+    function UseSecurity(const aSecurity: THTTPSecureProtocols): IBuilder<T>;
     function Get: T;
   end;
 
@@ -135,6 +136,7 @@ type
     function AddPath(const Pattern, Value: String): IBuilder<T>;
     function SetConverter(Value: IConverterFactory): IBuilder<T>; overload;
     function SetConverter(Value: IConverterFactory; TypeInfo : PTypeInfo): IBuilder<T>; overload;
+    function UseSecurity(const aSecurity: THTTPSecureProtocols): IBuilder<T>;
     function Get: T;
   public
     procedure AfterConstruction; override;
@@ -163,6 +165,7 @@ type
     FCommonHeaders : TNetHeaders;
     FCommonPaths : TStringList;
     FUrl: String;
+    FSecurity: THTTPSecureProtocols;
   private
     procedure DebugLog(const AMessage: String);
     procedure BeforeExecute(const ARequestMethod, AURIStr: string; const ASourceStream, AContentStream: TStringStream;
@@ -277,6 +280,7 @@ begin
   FConverter := nil;
   FCommonPaths := TStringList.Create;
   FConverters := TDictionary<TTypeInfo, IConverterFactory>.Create;
+  FSecurity := [];
 end;
 
 procedure HTTPBridge.DebugLog(const AMessage: String);
@@ -363,6 +367,7 @@ begin
   LContentStream := nil;
 
   LHttpClient := TNetHTTPClient.Create(nil);
+  LHttpClient.SecureProtocols := FSecurity;
   try
     LHttpHeaders := FCommonHeaders;
     ParseMethodAttrs(AMethod, LHttpMethod, LHttpPath, LHttpHeaders);
@@ -721,6 +726,12 @@ function TBuilderImplementation<T>.SetConverter(Value: IConverterFactory;
 begin
   FBridge.FConverters.AddOrSetValue(TypeInfo^, Value);
   Result := Self;
+end;
+
+function TBuilderImplementation<T>.UseSecurity(const aSecurity: THTTPSecureProtocols): IBuilder<T>;
+begin
+  FBridge.FSecurity := aSecurity;
+  Result := self;
 end;
 
 function TBuilderImplementation<T>.SetConverter(
