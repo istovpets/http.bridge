@@ -554,7 +554,7 @@ var
 begin
   if Assigned(ReturnType) then
   begin
-    if ReturnType.TypeKind = tkString then
+    if ReturnType.TypeKind in [tkString, tkUString, tkLString] then
     begin
       Result := TValue.From(AContentStream.DataString);
     end else
